@@ -1,0 +1,1393 @@
+<div class="studio-shell" (click)="closeFloatingPopovers()">
+  <!-- COMPACT SINGLE-ROW HEADER (Desktop & Mobile) -->
+  <header class="studio-header">
+    <div class="header-left">
+      <a class="brand-chip" routerLink="/" [title]="brandName">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="dot d1"></span><span class="dot d2"></span>
+          <span class="dot d3"></span><span class="dot d4"></span>
+        </span>
+        <span class="brand-mobile-name">{{ brandName }}</span>
+      </a>
+      <div class="headline-group">
+        <h1>Give your memories <em>a little colour.</em></h1>
+        <p class="header-sub">Create a custom paint-by-numbers preview privately in your browser.</p>
+      </div>
+    </div>
+
+    <nav class="stepper" aria-label="Order progress">
+      <span class="step-item" [class.active]="activeStep() >= 1"><b>1</b> Make it yours</span>
+      <span class="step-item" [class.active]="activeStep() >= 2"><b>2</b> Preview &amp; pay</span>
+      <span class="step-item" [class.active]="activeStep() >= 3"><b>3</b> We craft your kit</span>
+    </nav>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        class="btn btn-sm btn-tips"
+        title="How to get the best Paint-by-Numbers output"
+        (click)="openTipsFromHeader()">
+        ✦ Photo guide
+      </button>
+      <button type="button" class="btn btn-sm" (click)="openOrderLookup()">My order</button>
+      @if (auth.session(); as user) {
+        <a class="btn btn-sm btn-dark" [routerLink]="auth.getHomeRouteForRole(user.role)">
+          {{ user.role | titlecase }} ↗
+        </a>
+      } @else {
+        <a class="btn btn-sm btn-ghost" routerLink="/login">Login</a>
+      }
+    </div>
+  </header>
+
+  @if (store.activeReferral(); as ref) {
+    <div class="ref-banner">
+      <span>Partner link applied: <strong>{{ ref }}</strong></span>
+      <button type="button" class="ref-clear" (click)="clearReferral()">Remove</button>
+    </div>
+  }
+
+  <!-- MAIN ZERO-SCROLL WORKSPACE: 3-col on Desktop, Viewport + Dock on Mobile -->
+  <main class="workspace">
+    <!-- ==================== LEFT RAIL (DESKTOP ONLY) ==================== -->
+    <aside class="card rail-left">
+      <div class="rail-tabs cols-3" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          [class.active]="leftTab() === 'setup'"
+          [attr.aria-selected]="leftTab() === 'setup'"
+          (click)="leftTab.set('setup')">
+          Setup
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [class.active]="leftTab() === 'adjust'"
+          [attr.aria-selected]="leftTab() === 'adjust'"
+          (click)="leftTab.set('adjust')">
+          Tune
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [class.active]="leftTab() === 'guide'"
+          [attr.aria-selected]="leftTab() === 'guide'"
+          (click)="leftTab.set('guide')">
+          ✦ Guide
+        </button>
+      </div>
+
+      <!-- TAB 1: SETUP -->
+      @if (leftTab() === 'setup') {
+        <div class="rail-body">
+          <div class="rail-section">
+            <div class="sec-title">
+              <span class="num-dot">1</span>
+              <h2>Your photograph</h2>
+            </div>
+
+            <div class="field">
+              <label for="customerNameDesk">Customer name</label>
+              <input
+                id="customerNameDesk"
+                type="text"
+                class="input compact-in"
+                placeholder="e.g. Riya Mehra"
+                [ngModel]="customerName()"
+                (ngModelChange)="customerName.set($event)" />
+            </div>
+
+            <label
+              class="dropzone"
+              [class.drag-over]="isDragOver()"
+              (dragover)="onDragOver($event)"
+              (dragleave)="onDragLeave()"
+              (drop)="onDrop($event)">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                (change)="onFileSelected($event)" />
+              <svg class="upload-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <strong>Upload your favourite photo</strong>
+              <span>JPG, PNG or WebP · up to 15 MB</span>
+              <small class="active-file" [title]="activeSourceLabel()">{{ activeSourceLabel() }}</small>
+            </label>
+
+            @if (detectedTrim(); as trim) {
+              <label class="trim-pill">
+                <input
+                  type="checkbox"
+                  [ngModel]="settings().autoTrimBorders"
+                  (ngModelChange)="toggleAutoTrim($event)" />
+                <span>Auto-trimmed {{ trim.borderPct }}% white/black bars</span>
+              </label>
+            }
+
+            <div class="samples-row">
+              @for (sample of samples; track sample.id) {
+                <button
+                  type="button"
+                  class="sample-chip"
+                  [class.selected]="activeSourceLabel().startsWith(sample.label)"
+                  [title]="'Try sample: ' + sample.label"
+                  (click)="loadSample(sample, true)">
+                  <img [src]="sampleThumbs()[sample.id]" [alt]="sample.label" />
+                  <span>{{ sample.label.split(' ')[0] }}</span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <hr class="rail-div" />
+
+          <div class="rail-section">
+            <div class="sec-title">
+              <span class="num-dot">2</span>
+              <h2>Choose your canvas</h2>
+            </div>
+
+            <div class="opt-block">
+              <span class="opt-label">Number of colours</span>
+              <div class="colour-grid">
+                @for (tier of colourTiers; track tier) {
+                  <button
+                    type="button"
+                    class="tier-pill"
+                    [class.selected]="settings().colours === tier"
+                    (click)="setColours(tier)">
+                    {{ tier }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <div class="opt-block">
+              <span class="opt-label">Orientation</span>
+              <div class="orient-seg">
+                <button
+                  type="button"
+                  [class.selected]="settings().orientation === 'portrait'"
+                  (click)="setOrientation('portrait')">
+                  ▯ Portrait
+                </button>
+                <button
+                  type="button"
+                  [class.selected]="settings().orientation === 'landscape'"
+                  (click)="setOrientation('landscape')">
+                  ▭ Land.
+                </button>
+                <button
+                  type="button"
+                  [class.selected]="settings().orientation === 'square'"
+                  (click)="setOrientation('square')">
+                  □ Square
+                </button>
+              </div>
+            </div>
+
+            <div class="opt-block">
+              <label class="opt-label" for="canvasSizeDesk">Canvas size</label>
+              <select
+                id="canvasSizeDesk"
+                class="select compact-in"
+                [ngModel]="selectedSizeKey()"
+                (ngModelChange)="onCanvasSelectChange($event)">
+                @for (preset of visiblePresets(); track preset.id) {
+                  <option [value]="preset.key">
+                    {{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                  </option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="price-strip" [class.discounted]="!settings().tintedCanvas">
+            <div class="price-meta">
+              <strong>{{ settings().widthCm }} × {{ settings().heightCm }} cm · {{ settings().colours }} col</strong>
+              @if (settings().tintedCanvas) {
+                <span>Tinted guide ({{ settings().outlineTintPercent }}%) · Rolled</span>
+              } @else {
+                <span class="save-txt">Classic B&amp;W · 10% OFF (−{{ formatInr(plainCanvasDiscountInr()) }})</span>
+              }
+            </div>
+            <div class="price-right">
+              @if (!settings().tintedCanvas) {
+                <s class="price-old">{{ formatInr(baseKitPriceInr()) }}</s>
+              }
+              <div class="price-val">{{ formatInr(currentPriceInr()) }}</div>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- TAB 2: FRAME & TUNE -->
+      @if (leftTab() === 'adjust') {
+        <div class="rail-body rail-tight">
+          <div class="rail-section">
+            <div class="sec-head-row">
+              <div class="sec-title">
+                <span class="num-dot">3</span>
+                <h2>Frame &amp; photo</h2>
+              </div>
+              <button type="button" class="link-btn" (click)="resetPhotoAdjustments()">Reset</button>
+            </div>
+
+            <div class="inline-row">
+              <div class="orient-seg flex-1">
+                <button type="button" [class.selected]="settings().fitMode === 'cover'" (click)="setFitMode('cover')">Fill frame</button>
+                <button type="button" [class.selected]="settings().fitMode === 'contain'" (click)="setFitMode('contain')">Fit whole</button>
+              </div>
+            </div>
+
+            <div class="inline-row between">
+              <span class="opt-label no-mb">Move photo</span>
+              <div class="pan-pad">
+                <button type="button" class="mini-btn" aria-label="Pan left" (click)="nudgePan(-0.14, 0)">←</button>
+                <button type="button" class="mini-btn" aria-label="Pan up" (click)="nudgePan(0, -0.14)">↑</button>
+                <button type="button" class="mini-btn" aria-label="Pan down" (click)="nudgePan(0, 0.14)">↓</button>
+                <button type="button" class="mini-btn" aria-label="Pan right" (click)="nudgePan(0.14, 0)">→</button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-head"><label for="dZoom">Zoom</label><span>{{ settings().zoom }}%</span></div>
+              <input id="dZoom" type="range" class="studio-range" min="100" max="350" step="5"
+                [ngModel]="settings().zoom" (ngModelChange)="updateNumberSetting('zoom', $event)" />
+            </div>
+
+            <div class="s-row">
+              <div class="s-head"><label for="dBlur">Background blur</label><span>{{ settings().backgroundBlur }}%</span></div>
+              <input id="dBlur" type="range" class="studio-range" min="0" max="100" step="5"
+                [ngModel]="settings().backgroundBlur" (ngModelChange)="updateNumberSetting('backgroundBlur', $event)" />
+              @if (settings().backgroundBlur > 0) {
+                <label class="chk-line">
+                  <input type="checkbox" [ngModel]="settings().subjectFocusBlur" (ngModelChange)="toggleSubjectFocusBlur($event)" />
+                  <span>Keep center subject sharp</span>
+                </label>
+              }
+            </div>
+
+            <div class="s-two">
+              <div class="s-row">
+                <div class="s-head"><label for="dCon">Contrast</label><span>{{ settings().contrast }}%</span></div>
+                <input id="dCon" type="range" class="studio-range" min="60" max="150" step="5"
+                  [ngModel]="settings().contrast" (ngModelChange)="updateNumberSetting('contrast', $event)" />
+              </div>
+              <div class="s-row">
+                <div class="s-head"><label for="dSat">Saturation</label><span>{{ settings().saturation }}%</span></div>
+                <input id="dSat" type="range" class="studio-range" min="20" max="190" step="5"
+                  [ngModel]="settings().saturation" (ngModelChange)="updateNumberSetting('saturation', $event)" />
+              </div>
+            </div>
+          </div>
+
+          <hr class="rail-div" />
+
+          <div class="rail-section">
+            <div class="sec-head-row">
+              <h2 class="sub-h">Cleanup &amp; canvas tint</h2>
+              <label class="chk-line">
+                <input type="checkbox" [ngModel]="autoUpdateCleanup()" (ngModelChange)="autoUpdateCleanup.set($event)" />
+                <span>Auto</span>
+              </label>
+            </div>
+
+            <div class="s-row">
+              <div class="s-head">
+                <label for="dMerge">Colour merge (ΔE)</label>
+                <span>{{ settings().colourMerge === 0 ? 'Off' : settings().colourMerge }}</span>
+              </div>
+              <input id="dMerge" type="range" class="studio-range" min="0" max="100" step="1"
+                [ngModel]="settings().colourMerge" (ngModelChange)="updateNumberSetting('colourMerge', $event)" />
+            </div>
+
+            <div class="s-row">
+              <div class="s-head">
+                <label for="dMinNum">Min number size</label>
+                <span class="mono">{{ settings().minNumberSizePx }}px · {{ minNumberMm() }}mm</span>
+              </div>
+              <input id="dMinNum" type="range" class="studio-range" min="3" max="30" step="1"
+                [ngModel]="settings().minNumberSizePx" (ngModelChange)="updateNumberSetting('minNumberSizePx', $event)" />
+            </div>
+
+            <div class="s-row">
+              <div class="s-head">
+                <label for="dThin">Thin line merge</label>
+                <span class="mono">{{ settings().thinLineMergePx }}px · {{ thinLineMm() }}mm</span>
+              </div>
+              <input id="dThin" type="range" class="studio-range" min="1" max="20" step="1"
+                [ngModel]="settings().thinLineMergePx" (ngModelChange)="updateNumberSetting('thinLineMergePx', $event)" />
+            </div>
+
+            <div class="inline-row between tint-row">
+              <span class="opt-label no-mb">Canvas tint</span>
+              <div class="orient-seg tint-seg">
+                <button
+                  type="button"
+                  [class.selected]="!settings().tintedCanvas"
+                  title="Plain B&W canvas · save 10%"
+                  (click)="disableTintedCanvas()">
+                  Off
+                </button>
+                @for (pct of tintSteps; track pct) {
+                  <button
+                    type="button"
+                    [class.selected]="settings().tintedCanvas && settings().outlineTintPercent === pct"
+                    (click)="setOutlineTintPercent(pct)">
+                    {{ pct }}%
+                  </button>
+                }
+              </div>
+            </div>
+
+            <label class="chk-line">
+              <input type="checkbox" [ngModel]="settings().showColourBorders" (ngModelChange)="toggleColourBorders($event)" />
+              <span>Paint-line guides on colour preview</span>
+            </label>
+          </div>
+        </div>
+      }
+
+      <!-- TAB 3: PHOTO & OUTPUT GUIDE (1-click recipes + checklist + cheat sheet) -->
+      @if (leftTab() === 'guide') {
+        <div class="rail-body rail-tight guide-body">
+          <div class="rail-section">
+            <div class="sec-head-row">
+              <div class="sec-title">
+                <span class="num-dot">✦</span>
+                <h2>1-click smart recipes</h2>
+              </div>
+              <button type="button" class="link-btn" (click)="guideModalOpen.set(true)">Expand ↗</button>
+            </div>
+            <div class="recipe-grid">
+              <button type="button" class="recipe-card" (click)="applySmartRecipe('portrait')">
+                <strong>Portrait</strong>
+                <small>30 col · 25% blur · sharp faces</small>
+              </button>
+              <button type="button" class="recipe-card" (click)="applySmartRecipe('landscape')">
+                <strong>Landscape</strong>
+                <small>24 col · vivid sky &amp; ridges</small>
+              </button>
+              <button type="button" class="recipe-card" (click)="applySmartRecipe('pet')">
+                <strong>Pet / Fur</strong>
+                <small>36 col · Ultra · fine detail</small>
+              </button>
+              <button type="button" class="recipe-card" (click)="applySmartRecipe('easy')">
+                <strong>Easy Bold</strong>
+                <small>18 col · bigger paint zones</small>
+              </button>
+            </div>
+          </div>
+
+          <hr class="rail-div" />
+
+          <div class="rail-section">
+            <h2 class="sub-h">Pick a great photo</h2>
+            <ul class="guide-list">
+              <li><b>✓</b><span><strong>Even daylight:</strong> Avoid harsh flash, dark night shots, or heavy backlit shadows.</span></li>
+              <li><b>✓</b><span><strong>Fill 60–70% of frame:</strong> Zoom in on faces; tiny heads turn blocky when painted.</span></li>
+              <li><b>✓</b><span><strong>Soften clutter:</strong> Busy leaves or crowds eat paths—use <strong>20–35% Blur</strong> with focus mask.</span></li>
+              <li><b>✓</b><span><strong>Size for groups:</strong> Use <strong>48×60 cm+</strong> and <strong>30–36 col</strong> for 3+ people.</span></li>
+            </ul>
+          </div>
+
+          <hr class="rail-div" />
+
+          <div class="rail-section">
+            <h2 class="sub-h">Fix common issues</h2>
+            <div class="fix-table">
+              <div><span>Patchy skin</span><strong>Raise colours / ↓ Merge</strong></div>
+              <div><span>Too many dots</span><strong>Min # → 5–7 px</strong></div>
+              <div><span>Over path limit</span><strong>Blur bg / bigger size</strong></div>
+              <div><span>Save 10% + challenge</span><strong>Turn Colour tint OFF</strong></div>
+            </div>
+          </div>
+
+          <div class="tint-tip-box">
+            <strong>About canvas colour tint (18%)</strong>
+            <p>Prints a faint translucent shade inside numbered zones to speed up painting. Tints are visual cues and may vary slightly from dried acrylic paint.</p>
+          </div>
+        </div>
+      }
+    </aside>
+
+    <!-- ==================== CENTER CANVAS VIEWPORT (SHARED DESKTOP + MOBILE) ==================== -->
+    <section class="card center-stage-card">
+      <div class="canvas-topbar">
+        <div class="ctop-left">
+          <div class="mode-seg" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              [class.active]="viewMode() === 'original'"
+              [attr.aria-selected]="viewMode() === 'original'"
+              (click)="viewMode.set('original')">
+              Original <span class="hide-xs">photo</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [class.active]="viewMode() === 'preview'"
+              [attr.aria-selected]="viewMode() === 'preview'"
+              [disabled]="!preview()"
+              (click)="viewMode.set('preview')">
+              PBN <span class="hide-xs">preview</span>
+            </button>
+          </div>
+
+          <!-- Eye icon: Press & hold to peek original source -->
+          <button
+            type="button"
+            class="icon-btn"
+            [class.active-eye]="isPeekingOriginal()"
+            [disabled]="!preview()"
+            title="Press & hold to view original photo"
+            aria-label="Hold to view original photo"
+            (pointerdown)="isPeekingOriginal.set(true)"
+            (pointerup)="isPeekingOriginal.set(false)"
+            (pointerleave)="isPeekingOriginal.set(false)"
+            (pointercancel)="isPeekingOriginal.set(false)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+
+          <!-- Fullscreen vector zoom inspect -->
+          <button
+            type="button"
+            class="icon-btn"
+            [disabled]="!preview()"
+            title="Inspect zoomed vector outline & numbers"
+            aria-label="Zoom inspect preview"
+            (click)="openInspect('outline')">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              <line x1="11" y1="8" x2="11" y2="14"/>
+              <line x1="8" y1="11" x2="14" y2="11"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- RIGHT SIDE OF TOOLBAR: Colour Tint Switch (−10% when OFF) + Hint (ⓘ) + Reset -->
+        <div class="ctop-right">
+          <div class="tint-control-wrap" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              role="switch"
+              class="tint-switch-btn"
+              [class.is-on]="settings().tintedCanvas"
+              [class.is-off]="!settings().tintedCanvas"
+              [attr.aria-checked]="settings().tintedCanvas"
+              title="Toggle light colour wash on printed PBN outline (turn off for classic B&W & 10% discount)"
+              (click)="toggleTintedCanvas()">
+              <span class="sw-track"><span class="sw-thumb"></span></span>
+              @if (settings().tintedCanvas) {
+                <span class="sw-lbl">Tint <b class="hide-xs">{{ settings().outlineTintPercent }}%</b></span>
+              } @else {
+                <span class="sw-lbl">B&amp;W <em class="disc-chip">−10%</em></span>
+              }
+            </button>
+
+            <button
+              type="button"
+              class="hint-btn"
+              [class.open]="tintHintOpen()"
+              aria-label="About canvas colour tint and colour variation"
+              title="What is canvas colour tint?"
+              (click)="toggleTintHint($event)">
+              i
+            </button>
+
+            @if (tintHintOpen()) {
+              <div class="hint-popover" role="dialog" aria-label="Canvas colour tint info">
+                <div class="hint-pop-head">
+                  <strong>Canvas Colour Tint vs. Plain B&amp;W</strong>
+                  <button type="button" class="pop-x" (click)="tintHintOpen.set(false)">✕</button>
+                </div>
+                <p>
+                  <strong>ON · Soft Tint ({{ settings().outlineTintPercent }}%):</strong>
+                  Prints a very light translucent wash of each region's shade inside the numbered canvas outline—easier to spot matching zones &amp; better paint coverage.
+                </p>
+                <p>
+                  <strong>OFF · Plain White B&amp;W (<span class="save-txt">Save 10%</span>):</strong>
+                  Disables the colour wash for a pure black-and-white challenge canvas. Increases painting difficulty and <strong>reduces your kit price by 10%</strong>.
+                </p>
+                <div class="hint-note">
+                  ⓘ <strong>Colour variation note:</strong> Screen previews and faint printed canvas tints are visual guide cues and may vary slightly from final dried acrylic paint colours—always match pots by number.
+                </div>
+                <div class="hint-pop-steps">
+                  <span>Tint strength:</span>
+                  @for (pct of tintSteps; track pct) {
+                    <button
+                      type="button"
+                      class="mini-pill"
+                      [class.active]="settings().tintedCanvas && settings().outlineTintPercent === pct"
+                      (click)="setOutlineTintPercent(pct)">
+                      {{ pct }}%
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <button type="button" class="btn btn-sm reset-btn" (click)="resetPosition()" title="Reset pan and zoom">
+            ↺ <span class="hide-md">Reset</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- BIG Gallery Canvas Stage -->
+      <div #stageWrap class="stage-wrap">
+        <div
+          #compareStage
+          class="canvas-stage"
+          [class.pannable]="viewMode() === 'original'"
+          [style.width.px]="stageWidth()"
+          [style.height.px]="stageHeight()"
+          [style.aspect-ratio]="canvasAspectRatio()"
+          (wheel)="onStageWheel($event)"
+          (pointerdown)="onStagePointerDown($event)"
+          (pointermove)="onStagePointerMove($event)"
+          (pointerup)="onStagePointerUp()"
+          (pointercancel)="onStagePointerUp()">
+
+          @if (viewMode() === 'original' || !preview() || isPeekingOriginal()) {
+            <img
+              class="stage-img"
+              [src]="originalFramedUrl()"
+              alt="Framed original photograph"
+              draggable="false" />
+            @if (isPeekingOriginal()) {
+              <span class="canvas-badge light top-left">ORIGINAL</span>
+            } @else {
+              <span class="canvas-badge light top-left">YOUR CANVAS</span>
+              @if (settings().zoom > 100) {
+                <span class="canvas-badge dark top-right">{{ settings().zoom }}%</span>
+              }
+            }
+          } @else {
+            @if (preview(); as out) {
+              <!-- Base layer: Active Vector Numbered Outline (18% light tint OR classic B&W) -->
+              <img
+                class="stage-img"
+                [src]="activeOutlineUrl()"
+                alt="Numbered paint-by-numbers outline"
+                draggable="false" />
+
+              <!-- Clipped left layer: Full Vector Colour Preview -->
+              <div
+                class="stage-clip"
+                [style.clip-path]="'inset(0 ' + (100 - splitPercent()) + '% 0 0)'">
+                <img
+                  class="stage-img"
+                  [src]="out.colourDataUrl"
+                  alt="Colour paint-by-numbers preview"
+                  draggable="false" />
+              </div>
+
+              <span class="canvas-badge dark top-left">Colour preview</span>
+              <span class="canvas-badge dark top-right">
+                @if (settings().tintedCanvas) {
+                  Tinted PBN ({{ settings().outlineTintPercent }}%)
+                } @else {
+                  Classic B&amp;W (−10%)
+                }
+              </span>
+
+              <!-- Split Comparison Handle -->
+              <div
+                class="split-divider"
+                [style.left.%]="splitPercent()"
+                (pointerdown)="onSliderPointerDown($event)">
+                <button
+                  type="button"
+                  class="split-knob"
+                  aria-label="Drag to compare colour preview and numbered outline">
+                  ‹ ›
+                </button>
+              </div>
+            }
+          }
+
+          @if (isProcessing()) {
+            <div class="processing-overlay">
+              <div class="spinner"></div>
+              <strong>Finding the colours in your story…</strong>
+              <span>Tracing smooth vector artwork</span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Compact Stage Footer Line -->
+      <div class="canvas-statusbar">
+        <span class="status-msg">
+          @if (exceedsPathLimit()) {
+            <i class="status-dot danger"></i> Exceeds detail limit
+          } @else if (hasUnappliedChanges()) {
+            <i class="status-dot warn"></i> Changes ready
+          } @else if (preview()) {
+            <i class="status-dot ok"></i> Print-ready vector
+          } @else {
+            <i class="status-dot"></i> Ready
+          }
+        </span>
+
+        <span class="status-center">
+          {{ settings().widthCm }} × {{ settings().heightCm }} cm · {{ settings().orientation | titlecase }}
+          · @if (preview(); as out) { {{ out.palette.length }} } @else { {{ settings().colours }} } col
+        </span>
+
+        <span class="status-right">
+          <span class="desk-only-txt">
+            @if (settings().tintedCanvas) {
+              Tinted {{ settings().outlineTintPercent }}% · Framed output
+            } @else {
+              Classic B&amp;W · 10% OFF
+            }
+          </span>
+          <span class="mob-only-txt">
+            @if (preview(); as out) {
+              {{ out.pathCount | number }}/{{ pathLimit() | number }}
+            } @else {
+              Limit {{ pathLimit() | number }}
+            }
+          </span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ==================== RIGHT RAIL (DESKTOP ONLY) ==================== -->
+    <aside class="card rail-right">
+      <!-- Path Limit Box -->
+      <div class="path-box" [class.over]="exceedsPathLimit()">
+        <div class="path-box-row">
+          <span>Paths: <strong>
+            @if (preview(); as out) { {{ out.pathCount | number }} } @else { — }
+          </strong></span>
+          <span>Limit: <strong>{{ pathLimit() | number }}</strong></span>
+        </div>
+        <div class="meter-track">
+          <div
+            class="meter-fill"
+            [class.warn]="pathRatioPercent() >= 82 && !exceedsPathLimit()"
+            [class.over]="exceedsPathLimit()"
+            [style.width.%]="pathRatioPercent()"></div>
+        </div>
+        <div class="path-sub">
+          @if (preview(); as out) {
+            <span>{{ out.regionCount | number }} regions · {{ out.elapsedMs }} ms</span>
+            <span class="mono">{{ currentRefCode() }}</span>
+          } @else {
+            <span>Vector trace · framed export</span>
+            <span class="mono">{{ currentRefCode() }}</span>
+          }
+        </div>
+      </div>
+
+      <!-- Primary Action Buttons -->
+      <div class="cta-stack">
+        <button
+          type="button"
+          class="btn btn-primary btn-lg btn-block"
+          [disabled]="isProcessing()"
+          (click)="createPreview(true)">
+          @if (isProcessing()) {
+            Tracing preview…
+          } @else {
+            ✦ Create my preview
+          }
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-block cta-pay"
+          [class.btn-soft]="preview() && !exceedsPathLimit()"
+          [disabled]="isProcessing() || !preview()"
+          (click)="openCheckout()">
+          Review &amp; pay · {{ formatInr(currentPriceInr()) }}
+          @if (!settings().tintedCanvas) {
+            <em class="disc-chip">−10%</em>
+          }
+        </button>
+
+        <!-- Download menu (both Colour preview & Tinted/B&W PBN outline with border frame + logo) -->
+        <div class="dl-wrap" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="btn btn-block"
+            [disabled]="!preview() || isProcessing()"
+            (click)="toggleDownloadMenu($event)">
+            ↓ Download framed preview ▾
+          </button>
+
+          @if (downloadMenuOpen()) {
+            <div class="dl-menu" role="menu">
+              <button type="button" role="menuitem" (click)="downloadPreviewJpeg('outline')">
+                <strong>
+                  @if (settings().tintedCanvas) {
+                    PBN outline · {{ settings().outlineTintPercent }}% tint (.jpg)
+                  } @else {
+                    PBN outline · Classic B&amp;W (.jpg)
+                  }
+                </strong>
+                <small>With border outline frame &amp; logo</small>
+              </button>
+              <button type="button" role="menuitem" (click)="downloadPreviewJpeg('colour')">
+                <strong>Colour reference (.jpg)</strong>
+                <small>With border outline frame &amp; logo</small>
+              </button>
+              <div class="dl-menu-note">Print SVG &amp; paint list unlock in Admin Studio.</div>
+            </div>
+          }
+        </div>
+
+        <a
+          class="btn btn-block"
+          [href]="whatsappUrl()"
+          target="_blank"
+          rel="noopener noreferrer">
+          Contact us on WhatsApp ↗
+        </a>
+      </div>
+
+      <!-- Quick Detail, Quality & Canvas Tint Controls -->
+      <div class="quick-tune">
+        <div class="opt-block">
+          <span class="opt-label">Difficulty</span>
+          <div class="orient-seg">
+            <button type="button" [class.selected]="settings().difficulty === 'easy'" (click)="setDifficulty('easy')">Easy</button>
+            <button type="button" [class.selected]="settings().difficulty === 'medium'" (click)="setDifficulty('medium')">Med</button>
+            <button type="button" [class.selected]="settings().difficulty === 'hard'" (click)="setDifficulty('hard')">Hard</button>
+          </div>
+        </div>
+
+        <div class="opt-block">
+          <span class="opt-label">Vector quality</span>
+          <div class="orient-seg">
+            <button type="button" [class.selected]="settings().quality === 'fast'" (click)="setQuality('fast')">Fast</button>
+            <button type="button" [class.selected]="settings().quality === 'high'" (click)="setQuality('high')">HD</button>
+            <button type="button" [class.selected]="settings().quality === 'ultra'" (click)="setQuality('ultra')">Ultra</button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="tune-link"
+          (click)="toggleLeftTab()">
+          @if (leftTab() !== 'adjust') {
+            ⚙ Framing &amp; cleanup sliders →
+          } @else {
+            ← Back to Photo &amp; Canvas
+          }
+        </button>
+      </div>
+
+      <p class="lock-note">
+        Production paint formulas are locked to Admin Studio. Outputs include cut border frame &amp; studio logo.
+      </p>
+
+      <ul class="trust-list">
+        <li>
+          <span>✓</span>
+          <div><strong>Preview before payment</strong><small>Turn tint off for classic B&amp;W (−10%)</small></div>
+        </li>
+        <li>
+          <span>✓</span>
+          <div><strong>Dispatch in 2–3 working days</strong><small>Rolled tube packaging</small></div>
+        </li>
+      </ul>
+
+      <div class="rail-footer">
+        <a routerLink="/login">Admin</a>
+        <span>·</span>
+        <a routerLink="/login">Staff</a>
+        <span>·</span>
+        <a routerLink="/login">Partners (20%)</a>
+      </div>
+    </aside>
+
+    <!-- ==================== MOBILE ZERO-SCROLL BOTTOM DOCK (<= 960px) ==================== -->
+    <section class="mobile-dock" aria-label="Mobile studio controls">
+      <div class="mdock-tabs cols-5" role="tablist">
+        <button type="button" role="tab" [class.active]="mobileTab() === 'photo'" (click)="mobileTab.set('photo')">Photo</button>
+        <button type="button" role="tab" [class.active]="mobileTab() === 'canvas'" (click)="mobileTab.set('canvas')">Canvas</button>
+        <button type="button" role="tab" [class.active]="mobileTab() === 'frame'" (click)="mobileTab.set('frame')">Frame</button>
+        <button type="button" role="tab" [class.active]="mobileTab() === 'tune'" (click)="mobileTab.set('tune')">Tune</button>
+        <button type="button" role="tab" [class.active]="mobileTab() === 'guide'" (click)="mobileTab.set('guide')">✦ Tips</button>
+      </div>
+
+      <div class="mdock-body">
+        <!-- TAB 1: PHOTO -->
+        @if (mobileTab() === 'photo') {
+          <div class="m-pane">
+            <div class="m-row">
+              <input
+                type="text"
+                class="input compact-in flex-1"
+                placeholder="First name (e.g. Riya)"
+                [ngModel]="customerName()"
+                (ngModelChange)="customerName.set($event)" />
+              <label class="btn btn-sm btn-soft m-upload-btn">
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden (change)="onFileSelected($event)" />
+                ↑ Upload
+              </label>
+            </div>
+            <div class="m-file-line">
+              <span class="active-file" [title]="activeSourceLabel()">{{ activeSourceLabel() }}</span>
+              @if (detectedTrim(); as trim) {
+                <label class="chk-line m-trim">
+                  <input type="checkbox" [ngModel]="settings().autoTrimBorders" (ngModelChange)="toggleAutoTrim($event)" />
+                  <span>Trim {{ trim.borderPct }}%</span>
+                </label>
+              }
+            </div>
+            <div class="samples-row m-samples">
+              @for (sample of samples; track sample.id) {
+                <button
+                  type="button"
+                  class="sample-chip horizontal"
+                  [class.selected]="activeSourceLabel().startsWith(sample.label)"
+                  (click)="loadSample(sample, true)">
+                  <img [src]="sampleThumbs()[sample.id]" [alt]="sample.label" />
+                  <span>{{ sample.label.split(' ')[0] }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- TAB 2: CANVAS -->
+        @if (mobileTab() === 'canvas') {
+          <div class="m-pane">
+            <div class="m-colour-row">
+              @for (tier of colourTiers; track tier) {
+                <button
+                  type="button"
+                  class="tier-pill m-tier"
+                  [class.selected]="settings().colours === tier"
+                  (click)="setColours(tier)">
+                  {{ tier }}
+                </button>
+              }
+            </div>
+            <div class="orient-seg">
+              <button type="button" [class.selected]="settings().orientation === 'portrait'" (click)="setOrientation('portrait')">▯ Portrait</button>
+              <button type="button" [class.selected]="settings().orientation === 'landscape'" (click)="setOrientation('landscape')">▭ Landscape</button>
+              <button type="button" [class.selected]="settings().orientation === 'square'" (click)="setOrientation('square')">□ Square</button>
+            </div>
+            <div class="m-row">
+              <select
+                class="select compact-in flex-1"
+                aria-label="Canvas size"
+                [ngModel]="selectedSizeKey()"
+                (ngModelChange)="onCanvasSelectChange($event)">
+                @for (preset of visiblePresets(); track preset.id) {
+                  <option [value]="preset.key">
+                    {{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                  </option>
+                }
+              </select>
+              <span class="badge" [class.badge-sage]="!settings().tintedCanvas" [class.badge-muted]="settings().tintedCanvas">
+                {{ settings().tintedCanvas ? 'Tint ' + settings().outlineTintPercent + '%' : 'B&W −10%' }}
+              </span>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 3: FRAME -->
+        @if (mobileTab() === 'frame') {
+          <div class="m-pane m-pane-tight">
+            <div class="m-row between">
+              <div class="orient-seg m-fit-seg">
+                <button type="button" [class.selected]="settings().fitMode === 'cover'" (click)="setFitMode('cover')">Fill</button>
+                <button type="button" [class.selected]="settings().fitMode === 'contain'" (click)="setFitMode('contain')">Fit</button>
+              </div>
+              <div class="pan-pad">
+                <button type="button" class="mini-btn" aria-label="Pan left" (click)="nudgePan(-0.14, 0)">←</button>
+                <button type="button" class="mini-btn" aria-label="Pan up" (click)="nudgePan(0, -0.14)">↑</button>
+                <button type="button" class="mini-btn" aria-label="Pan down" (click)="nudgePan(0, 0.14)">↓</button>
+                <button type="button" class="mini-btn" aria-label="Pan right" (click)="nudgePan(0.14, 0)">→</button>
+              </div>
+              <button type="button" class="link-btn" (click)="resetPhotoAdjustments()">Reset</button>
+            </div>
+            <div class="s-two">
+              <div class="s-row">
+                <div class="s-head"><label for="mZoom">Zoom</label><span>{{ settings().zoom }}%</span></div>
+                <input id="mZoom" type="range" class="studio-range" min="100" max="350" step="5"
+                  [ngModel]="settings().zoom" (ngModelChange)="updateNumberSetting('zoom', $event)" />
+              </div>
+              <div class="s-row">
+                <div class="s-head"><label for="mBlur">Blur</label><span>{{ settings().backgroundBlur }}%</span></div>
+                <input id="mBlur" type="range" class="studio-range" min="0" max="100" step="5"
+                  [ngModel]="settings().backgroundBlur" (ngModelChange)="updateNumberSetting('backgroundBlur', $event)" />
+              </div>
+            </div>
+            <div class="s-two">
+              <div class="s-row">
+                <div class="s-head"><label for="mCon">Contrast</label><span>{{ settings().contrast }}%</span></div>
+                <input id="mCon" type="range" class="studio-range" min="60" max="150" step="5"
+                  [ngModel]="settings().contrast" (ngModelChange)="updateNumberSetting('contrast', $event)" />
+              </div>
+              <div class="s-row">
+                <div class="s-head"><label for="mSat">Saturation</label><span>{{ settings().saturation }}%</span></div>
+                <input id="mSat" type="range" class="studio-range" min="20" max="190" step="5"
+                  [ngModel]="settings().saturation" (ngModelChange)="updateNumberSetting('saturation', $event)" />
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 4: TUNE & TINT -->
+        @if (mobileTab() === 'tune') {
+          <div class="m-pane m-pane-tight">
+            <div class="m-row gap-sm">
+              <div class="orient-seg flex-1">
+                <button type="button" [class.selected]="settings().difficulty === 'easy'" (click)="setDifficulty('easy')">Easy</button>
+                <button type="button" [class.selected]="settings().difficulty === 'medium'" (click)="setDifficulty('medium')">Med</button>
+                <button type="button" [class.selected]="settings().difficulty === 'hard'" (click)="setDifficulty('hard')">Hard</button>
+              </div>
+              <div class="orient-seg flex-1">
+                <button type="button" [class.selected]="settings().quality === 'fast'" (click)="setQuality('fast')">Fast</button>
+                <button type="button" [class.selected]="settings().quality === 'high'" (click)="setQuality('high')">HD</button>
+                <button type="button" [class.selected]="settings().quality === 'ultra'" (click)="setQuality('ultra')">Ultra</button>
+              </div>
+            </div>
+            <div class="s-three">
+              <div class="s-row">
+                <div class="s-head"><label for="mMerge">Merge</label><span>{{ settings().colourMerge }}</span></div>
+                <input id="mMerge" type="range" class="studio-range" min="0" max="100" step="1"
+                  [ngModel]="settings().colourMerge" (ngModelChange)="updateNumberSetting('colourMerge', $event)" />
+              </div>
+              <div class="s-row">
+                <div class="s-head"><label for="mMin">Min #</label><span>{{ minNumberMm() }}m</span></div>
+                <input id="mMin" type="range" class="studio-range" min="3" max="30" step="1"
+                  [ngModel]="settings().minNumberSizePx" (ngModelChange)="updateNumberSetting('minNumberSizePx', $event)" />
+              </div>
+              <div class="s-row">
+                <div class="s-head"><label for="mThin">Thin</label><span>{{ thinLineMm() }}m</span></div>
+                <input id="mThin" type="range" class="studio-range" min="1" max="20" step="1"
+                  [ngModel]="settings().thinLineMergePx" (ngModelChange)="updateNumberSetting('thinLineMergePx', $event)" />
+              </div>
+            </div>
+            <div class="m-row between">
+              <span class="opt-label no-mb">Tint:</span>
+              <div class="orient-seg tint-seg">
+                <button type="button" [class.selected]="!settings().tintedCanvas" (click)="disableTintedCanvas()">Off</button>
+                @for (pct of tintSteps; track pct) {
+                  <button type="button" [class.selected]="settings().tintedCanvas && settings().outlineTintPercent === pct" (click)="setOutlineTintPercent(pct)">{{ pct }}%</button>
+                }
+              </div>
+              <label class="chk-line">
+                <input type="checkbox" [ngModel]="autoUpdateCleanup()" (ngModelChange)="autoUpdateCleanup.set($event)" />
+                <span>Auto</span>
+              </label>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 5: SMART RECIPES & PHOTO GUIDE -->
+        @if (mobileTab() === 'guide') {
+          <div class="m-pane">
+            <div class="m-recipe-grid">
+              <button type="button" class="recipe-card compact" (click)="applySmartRecipe('portrait')">
+                <strong>Portrait</strong><small>30c · blur</small>
+              </button>
+              <button type="button" class="recipe-card compact" (click)="applySmartRecipe('landscape')">
+                <strong>Scenic</strong><small>24c · vivid</small>
+              </button>
+              <button type="button" class="recipe-card compact" (click)="applySmartRecipe('pet')">
+                <strong>Pet / Fur</strong><small>36c · Ultra</small>
+              </button>
+              <button type="button" class="recipe-card compact" (click)="applySmartRecipe('easy')">
+                <strong>Easy</strong><small>18c · bold</small>
+              </button>
+            </div>
+            <div class="m-row between">
+              <span class="m-tip-line">Daylight + zoomed subject = crispest canvas</span>
+              <button type="button" class="btn btn-sm btn-soft" (click)="guideModalOpen.set(true)">Full guide ↗</button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Fixed Mobile Action Row -->
+      <div class="mdock-actions">
+        <div class="m-price-box">
+          <strong>{{ formatInr(currentPriceInr()) }}</strong>
+          @if (!settings().tintedCanvas) {
+            <span class="save-txt">−10% B&amp;W</span>
+          } @else {
+            <span>{{ settings().colours }} col</span>
+          }
+        </div>
+        <button
+          type="button"
+          class="icon-btn"
+          title="Download framed PBN outline preview"
+          aria-label="Download framed PBN outline preview"
+          [disabled]="!preview() || isProcessing()"
+          (click)="downloadPreviewJpeg('outline')">
+          ↓
+        </button>
+        <a
+          class="icon-btn"
+          title="Contact on WhatsApp"
+          aria-label="Contact on WhatsApp"
+          [href]="whatsappUrl()"
+          target="_blank"
+          rel="noopener noreferrer">
+          WA
+        </a>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm flex-1"
+          [disabled]="isProcessing()"
+          (click)="createPreview(true)">
+          @if (isProcessing()) { Tracing… } @else { ✦ Preview }
+        </button>
+        <button
+          type="button"
+          class="btn btn-soft btn-sm flex-1"
+          [disabled]="isProcessing() || !preview()"
+          (click)="openCheckout()">
+          Pay
+        </button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- FULL PHOTO & OUTPUT GUIDE MODAL -->
+@if (guideModalOpen()) {
+  <div class="modal-backdrop" (click)="guideModalOpen.set(false)">
+    <div class="modal-panel guide-modal" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <span class="badge badge-sage">✦ Studio tips</span>
+          <h2 style="margin-top: 4px;">How to generate a gallery-grade PBN output</h2>
+          <p class="card-sub">Follow these quick tips or tap a 1-click recipe to tune your current photo.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="guideModalOpen.set(false)">✕</button>
+      </div>
+
+      <div class="guide-modal-recipes">
+        <button type="button" class="recipe-card" (click)="applySmartRecipe('portrait')">
+          <strong>👤 Portrait / Couple</strong>
+          <small>30 col · Merge 4 · Min 3px · 25% subject-focus blur</small>
+        </button>
+        <button type="button" class="recipe-card" (click)="applySmartRecipe('landscape')">
+          <strong>⛰ Scenic Landscape</strong>
+          <small>24 col · Merge 6 · Min 4px · +12% saturation</small>
+        </button>
+        <button type="button" class="recipe-card" (click)="applySmartRecipe('pet')">
+          <strong>🐾 Pet / Fine Fur</strong>
+          <small>36 col · Ultra 1020px trace · 30% backdrop blur</small>
+        </button>
+        <button type="button" class="recipe-card" (click)="applySmartRecipe('easy')">
+          <strong>🎨 Bold &amp; Relaxing</strong>
+          <small>18 col · Merge 12 · Min 7px · stress-free zones</small>
+        </button>
+      </div>
+
+      <div class="guide-cols">
+        <div class="guide-box good">
+          <h3>✓ What works best</h3>
+          <ul>
+            <li><strong>Soft daylight:</strong> Outdoor shade or near a window preserves clean skin gradients.</li>
+            <li><strong>Fill 60–70% of the canvas:</strong> Use <strong>Zoom (120–180%)</strong> and drag to crop away wasted wall or sky.</li>
+            <li><strong>Clear separation:</strong> Distinct contrast between hair, clothes, and backdrop makes numbers easy to follow.</li>
+            <li><strong>Match size to subject:</strong> <code>40×50 cm</code> suits 1–2 faces; go <code>48×60 cm+</code> for group shots.</li>
+          </ul>
+        </div>
+        <div class="guide-box avoid">
+          <h3>✕ What to avoid</h3>
+          <ul>
+            <li><strong>Tiny distant faces:</strong> Heads smaller than 15% of the canvas lose eye and smile detail.</li>
+            <li><strong>Heavy night shadows / flash:</strong> Creates muddy black patches or blown-out white cheeks.</li>
+            <li><strong>Busy foliage / crowds:</strong> Thousands of tiny leaves quickly hit the path limit—turn on <strong>Background Blur (20–40%)</strong>.</li>
+            <li><strong>Compressed screenshots:</strong> Upload the original camera photo when possible.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="guide-box info" style="margin-top: 12px;">
+        <h3>ⓘ Tinted Canvas (18%) vs. Classic B&amp;W (−10% off)</h3>
+        <p>
+          By default, your numbered canvas prints with a <strong>soft translucent colour tint (18% opacity, adjustable 12–26%)</strong> so it's easier to tell shades apart and cover lighter colours in fewer coats.
+          Prefer an authentic blank-canvas challenge? Toggle the <strong>Tint switch OFF</strong> in the top toolbar to switch to classic pure-white monochrome and <strong>automatically save 10%</strong>.
+        </p>
+        <p class="help-text" style="margin-top: 6px;">
+          Note: Screen colours and light canvas guide tints are visual approximations and may vary slightly from the final dried acrylic paint. Always paint using the matching pot number.
+        </p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" (click)="guideModalOpen.set(false)">Got it — back to studio</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- FULLSCREEN VECTOR INSPECT MODAL -->
+@if (inspectOpen()) {
+  @if (preview(); as out) {
+    <div class="modal-backdrop inspect-backdrop" (click)="inspectOpen.set(false)">
+      <div class="inspect-panel" (click)="$event.stopPropagation()">
+        <div class="inspect-bar">
+          <div class="mode-seg">
+            <button type="button" [class.active]="inspectLayer() === 'colour'" (click)="inspectLayer.set('colour')">
+              Colour vector
+            </button>
+            <button type="button" [class.active]="inspectLayer() === 'outline'" (click)="inspectLayer.set('outline')">
+              {{ settings().tintedCanvas ? 'Tinted outline (' + settings().outlineTintPercent + '%)' : 'Classic B&W outline' }}
+            </button>
+          </div>
+          <div class="inspect-zoom-btns">
+            <button type="button" class="btn btn-sm" (click)="toggleTintedCanvas()">
+              {{ settings().tintedCanvas ? 'Switch to B&W (−10%)' : 'Enable Tint' }}
+            </button>
+            <button type="button" class="btn btn-sm" [class.btn-dark]="inspectZoom() === 1" (click)="inspectZoom.set(1)">1×</button>
+            <button type="button" class="btn btn-sm" [class.btn-dark]="inspectZoom() === 1.5" (click)="inspectZoom.set(1.5)">1.5×</button>
+            <button type="button" class="btn btn-sm" [class.btn-dark]="inspectZoom() === 2.5" (click)="inspectZoom.set(2.5)">2.5×</button>
+            <button type="button" class="btn btn-sm" [class.btn-dark]="inspectZoom() === 4" (click)="inspectZoom.set(4)">4×</button>
+            <button type="button" class="btn btn-sm btn-soft" (click)="downloadPreviewJpeg(inspectLayer())">↓ Save framed</button>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="inspectOpen.set(false)">✕</button>
+          </div>
+        </div>
+        <div class="inspect-scroll">
+          <img
+            class="inspect-img"
+            [src]="inspectLayer() === 'colour' ? out.colourDataUrl : activeOutlineUrl()"
+            [style.width.%]="inspectZoom() * 100"
+            [alt]="inspectLayer() === 'colour' ? 'Zoomed vector colour preview' : 'Zoomed numbered outline'" />
+        </div>
+      </div>
+    </div>
+  }
+}
+
+<!-- CHECKOUT REVIEW MODAL -->
+@if (checkoutOpen()) {
+  <div class="modal-backdrop" (click)="closeCheckout()">
+    <div class="modal-panel" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <h2>
+            @if (checkoutStep() === 'review') { Review your design }
+            @else if (checkoutStep() === 'pay') { Complete payment }
+            @else { Order confirmed }
+          </h2>
+          <p class="card-sub">Preview reference: {{ currentRefCode() }}</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="closeCheckout()">✕</button>
+      </div>
+
+      @if (checkoutStep() === 'review') {
+        @if (preview(); as out) {
+          <div class="review-pair">
+            <div class="review-preview">
+              <img [src]="out.colourDataUrl" alt="Selected custom PBN colour preview" />
+              <small>Colour reference</small>
+            </div>
+            <div class="review-preview">
+              <img [src]="activeOutlineUrl()" alt="Selected numbered PBN canvas outline" />
+              <small>{{ settings().tintedCanvas ? 'Tinted canvas (' + settings().outlineTintPercent + '%)' : 'Classic B&W canvas (−10%)' }}</small>
+            </div>
+          </div>
+
+          <label class="checkout-tint-toggle">
+            <input type="checkbox" [checked]="settings().tintedCanvas" (change)="toggleTintedCanvas()" />
+            <span>
+              <strong>Print soft {{ settings().outlineTintPercent }}% colour guide tint on canvas</strong>
+              <small>Uncheck for a classic white B&amp;W challenge canvas and get <strong>10% OFF</strong> (save {{ formatInr(potentialDiscountInr()) }}).</small>
+            </span>
+          </label>
+
+          @if (exceedsPathLimit()) {
+            <div class="alert-danger">
+              <strong>This design exceeds the detail limit ({{ out.pathCount | number }} / {{ pathLimit() | number }} paths).</strong>
+              <p>A larger canvas or smoother cleanup gives your brush comfortable room to paint.</p>
+              <button type="button" class="btn btn-sm btn-dark" (click)="applyEasyCleanupAndRetry()">
+                Apply Easy Cleanup automatically
+              </button>
+            </div>
+          }
+
+          <div class="breakdown">
+            <div class="b-row">
+              <span>Custom kit ({{ settings().widthCm }} × {{ settings().heightCm }} cm · {{ out.palette.length }} colours)</span>
+              <strong>{{ formatInr(baseKitPriceInr()) }}</strong>
+            </div>
+            @if (!settings().tintedCanvas) {
+              <div class="b-row accent">
+                <span>Classic B&amp;W challenge discount (−10%)</span>
+                <strong>−{{ formatInr(plainCanvasDiscountInr()) }}</strong>
+              </div>
+            }
+            <div class="b-row"><span>GST (12%)</span><span>{{ formatInr(currentGstInr()) }}</span></div>
+            <div class="b-row"><span>Tube shipping {{ currentShippingInr() === 0 ? '(Free above ₹2,200)' : '' }}</span><span>{{ currentShippingInr() === 0 ? 'FREE' : formatInr(currentShippingInr()) }}</span></div>
+            @if (store.activeReferral(); as ref) {
+              <div class="b-row accent"><span>Partner referral applied</span><span>{{ ref }}</span></div>
+            }
+            <div class="b-row total"><span>Kit total</span><strong>{{ formatInr(currentGrossInr()) }}</strong></div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn" (click)="closeCheckout()">Back to studio</button>
+            <button type="button" class="btn btn-primary" [disabled]="exceedsPathLimit()" (click)="proceedToPayment()">
+              Confirm design &amp; continue
+            </button>
+          </div>
+        }
+      }
+
+      @if (checkoutStep() === 'pay') {
+        <div class="contact-grid">
+          <div class="field">
+            <label for="payEmail">Email for receipt</label>
+            <input id="payEmail" type="email" class="input" placeholder="you@example.com"
+              [ngModel]="checkoutEmail()" (ngModelChange)="checkoutEmail.set($event)" />
+          </div>
+          <div class="field">
+            <label for="payPhone">WhatsApp / phone</label>
+            <input id="payPhone" type="tel" class="input" placeholder="98XXXXXXXX"
+              [ngModel]="checkoutPhone()" (ngModelChange)="checkoutPhone.set($event)" />
+          </div>
+        </div>
+
+        <div class="pay-tabs">
+          <button type="button" class="tier-pill" [class.selected]="selectedPayment() === 'shopify'" (click)="selectedPayment.set('shopify')">
+            Shopify Checkout
+          </button>
+          <button type="button" class="tier-pill" [class.selected]="selectedPayment() === 'razorpay'" (click)="selectedPayment.set('razorpay')">
+            Razorpay UPI / Card
+          </button>
+          <button type="button" class="tier-pill" [class.selected]="selectedPayment() === 'upi_qr'" (click)="selectedPayment.set('upi_qr')">
+            UPI QR (Manual)
+          </button>
+        </div>
+
+        <div class="pay-box">
+          @if (selectedPayment() === 'shopify') {
+            <p>Creates a custom <strong>Shopify Draft Order</strong> ({{ formatInr(currentGrossInr()) }}) with reference <strong>{{ currentRefCode() }}</strong> and listens for the signed payment webhook.</p>
+            <small class="help-text">Local demo mode: clicking below simulates an instant confirmed Shopify webhook.</small>
+          } @else if (selectedPayment() === 'razorpay') {
+            <p>Launches <strong>Razorpay dynamic UPI / Card</strong> checkout for exact amount <strong>{{ formatInr(currentGrossInr()) }}</strong> with automated verification.</p>
+            <small class="help-text">Local demo mode: clicking below simulates a verified Razorpay payment callback.</small>
+          } @else {
+            <div class="qr-demo">
+              <svg viewBox="0 0 120 120" width="112" height="112" aria-label="Sample UPI QR code">
+                <rect width="120" height="120" rx="8" fill="#FFFFFF" stroke="#CCC2B2"/>
+                <rect x="12" y="12" width="28" height="28" fill="#1B2420"/><rect x="17" y="17" width="18" height="18" fill="#FFF"/><rect x="21" y="21" width="10" height="10" fill="#1B2420"/>
+                <rect x="80" y="12" width="28" height="28" fill="#1B2420"/><rect x="85" y="17" width="18" height="18" fill="#FFF"/><rect x="89" y="21" width="10" height="10" fill="#1B2420"/>
+                <rect x="12" y="80" width="28" height="28" fill="#1B2420"/><rect x="17" y="85" width="18" height="18" fill="#FFF"/><rect x="21" y="89" width="10" height="10" fill="#1B2420"/>
+                <rect x="48" y="18" width="8" height="8" fill="#1B2420"/><rect x="62" y="26" width="8" height="16" fill="#1B2420"/>
+                <rect x="48" y="48" width="24" height="24" fill="#1E5643"/>
+                <rect x="18" y="50" width="16" height="8" fill="#1B2420"/><rect x="82" y="52" width="22" height="8" fill="#1B2420"/>
+                <rect x="50" y="82" width="12" height="18" fill="#1B2420"/><rect x="74" y="80" width="28" height="10" fill="#1B2420"/>
+                <rect x="86" y="96" width="16" height="12" fill="#1B2420"/>
+              </svg>
+              <div>
+                <strong>{{ store.checkoutSettings().upiPayeeName }}</strong>
+                <p>UPI ID: <code>{{ store.checkoutSettings().upiId }}</code></p>
+                <p>Amount: <strong>{{ formatInr(currentGrossInr()) }}</strong></p>
+                <small class="help-text">Illustrative local QR. Queues order as pending verification in Admin Studio.</small>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn" (click)="checkoutStep.set('review')">Back</button>
+          <button type="button" class="btn btn-primary" [disabled]="isSimulatingPay()" (click)="completeDemoPayment()">
+            @if (isSimulatingPay()) {
+              Confirming…
+            } @else if (selectedPayment() === 'upi_qr') {
+              I've paid · Submit order
+            } @else {
+              Pay {{ formatInr(currentGrossInr()) }} (Simulate)
+            }
+          </button>
+        </div>
+      }
+
+      @if (checkoutStep() === 'confirmed') {
+        @if (confirmedOrder(); as ord) {
+          <div class="confirm-box">
+            <span class="badge badge-sage">✓ Saved to studio queue</span>
+            <h3>Order {{ ord.orderRef }}</h3>
+            <p>
+              External ref: <strong>{{ ord.externalOrderId }}</strong> · Status:
+              <strong>{{ ord.status === 'paid' ? 'Payment confirmed' : 'Pending UPI verification' }}</strong>
+            </p>
+            <p class="help-text">
+              Open <strong>Admin Studio</strong> to download the unwatermarked framed print SVG (with border outline frame &amp; logo) and locked paint-pot CSV.
+            </p>
+            <div class="modal-actions center">
+              <button type="button" class="btn" (click)="downloadPreviewJpeg('outline')">↓ PBN outline</button>
+              <button type="button" class="btn" (click)="downloadPreviewJpeg('colour')">↓ Colour preview</button>
+              <a class="btn btn-dark" routerLink="/login" (click)="closeCheckout()">Admin Studio ↗</a>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  </div>
+}
+
+<!-- ORDER LOOKUP MODAL -->
+@if (lookupOpen()) {
+  <div class="modal-backdrop" (click)="lookupOpen.set(false)">
+    <div class="modal-panel" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <h2>Open my order</h2>
+          <p class="card-sub">Enter an order or preview reference (demo: <code>PC-842190</code>)</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="lookupOpen.set(false)">✕</button>
+      </div>
+
+      <div class="lookup-row">
+        <input
+          type="text"
+          class="input"
+          placeholder="e.g. PC-842190"
+          [ngModel]="lookupQuery()"
+          (ngModelChange)="lookupQuery.set($event)"
+          (keyup.enter)="runOrderLookup()" />
+        <button type="button" class="btn btn-dark" (click)="runOrderLookup()">Find</button>
+      </div>
+
+      @if (lookupNotFound()) {
+        <p class="alert-muted">No order found matching "{{ lookupQuery() }}". Try <strong>PC-842190</strong>.</p>
+      }
+
+      @if (lookupResult(); as ord) {
+        <div class="breakdown">
+          <div class="b-row"><span>Order reference</span><strong>{{ ord.orderRef }} ({{ ord.externalOrderId }})</strong></div>
+          <div class="b-row"><span>Customer</span><span>{{ ord.customerName }}</span></div>
+          <div class="b-row"><span>Kit</span><span>{{ ord.canvasLabel }} · {{ ord.colours }} colours</span></div>
+          <div class="b-row"><span>Status</span>
+            <span class="badge"
+              [class.badge-sage]="ord.status === 'paid'"
+              [class.badge-amber]="ord.status === 'pending_verification'"
+              [class.badge-danger]="ord.status === 'refunded'">
+              {{ ord.status === 'pending_verification' ? 'Pending verification' : (ord.status | titlecase) }}
+            </span>
+          </div>
+          <div class="b-row total"><span>Total paid</span><strong>{{ formatInr(ord.totalInr) }}</strong></div>
+        </div>
+      }
+    </div>
+  </div>
+}

@@ -1,0 +1,615 @@
+<div class="portal-shell">
+  <header class="portal-header">
+    <div class="portal-header-inner">
+      <div>
+        <span class="badge badge-accent">Admin Studio · RBAC Protected</span>
+        <h1>Production &amp; Partner Workspace</h1>
+      </div>
+      <div class="header-actions">
+        <a routerLink="/" class="btn btn-sm">Customer Studio ↗</a>
+        <a routerLink="/staff" class="btn btn-sm">Staff View</a>
+        <button type="button" class="btn btn-sm btn-ghost" (click)="auth.logout()">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="portal-main">
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="card kpi-card">
+        <span>Saved previews</span>
+        <strong>{{ kpiSummary().previews }}</strong>
+      </div>
+      <div class="card kpi-card">
+        <span>Paid orders</span>
+        <strong>{{ kpiSummary().paidOrders }}</strong>
+      </div>
+      <div class="card kpi-card">
+        <span>Gross paid revenue</span>
+        <strong>{{ formatInr(kpiSummary().revenueInr) }}</strong>
+      </div>
+      <div class="card kpi-card">
+        <span>Pending commissions</span>
+        <strong class="accent">{{ formatInr(kpiSummary().pendingCommInr) }}</strong>
+      </div>
+    </section>
+
+    <!-- Workspace Tabs -->
+    <nav class="tab-bar" role="tablist">
+      <button type="button" [class.active]="activeTab() === 'previews'" (click)="activeTab.set('previews')">
+        Previews &amp; Artwork ({{ store.previews().length }})
+      </button>
+      <button type="button" [class.active]="activeTab() === 'orders'" (click)="activeTab.set('orders')">
+        Paid Orders ({{ store.orders().length }})
+      </button>
+      <button type="button" [class.active]="activeTab() === 'requests'" (click)="activeTab.set('requests')">
+        Maker-Checker Queue
+        @if (pendingRequestCount() > 0) {
+          <span class="pill-count">{{ pendingRequestCount() }}</span>
+        }
+      </button>
+      <button type="button" [class.active]="activeTab() === 'resellers'" (click)="activeTab.set('resellers')">
+        Resellers ({{ store.resellers().length }})
+      </button>
+      <button type="button" [class.active]="activeTab() === 'pricing'" (click)="activeTab.set('pricing')">
+        Pricing Matrix
+      </button>
+      <button type="button" [class.active]="activeTab() === 'checkout'" (click)="activeTab.set('checkout')">
+        Checkout &amp; Rules
+      </button>
+    </nav>
+
+    <!-- TAB 1: CUSTOMER PREVIEWS & LOCKED PRODUCTION PALETTES -->
+    @if (activeTab() === 'previews') {
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Customer previews &amp; production artwork</h2>
+            <p class="sub">RGB/HEX targets, mapped stock codes, 3 ml pot counts, and print-ready SVGs are locked here.</p>
+          </div>
+          <a routerLink="/" class="btn btn-sm btn-primary">+ Create test preview</a>
+        </div>
+
+        @if (store.previews().length === 0) {
+          <div class="empty-state">
+            <p>No customer previews saved yet in this browser session.</p>
+            <a routerLink="/" class="btn btn-dark">Open Customer Studio and click "Create my preview"</a>
+          </div>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Artwork</th>
+                  <th>Reference</th>
+                  <th>Customer</th>
+                  <th>Canvas / Colours</th>
+                  <th>Paths</th>
+                  <th>Status</th>
+                  <th>Production Files</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of store.previews(); track p.refCode) {
+                  <tr>
+                    <td><img class="thumb" [src]="p.colourThumbUrl" [alt]="p.refCode" /></td>
+                    <td>
+                      <strong>{{ p.refCode }}</strong><br />
+                      <small class="muted">{{ p.createdAt | date:'dd MMM, h:mm a' }}</small>
+                    </td>
+                    <td>
+                      {{ p.customerName }}
+                      @if (p.sellerRef) {
+                        <div><span class="badge badge-sage">{{ p.sellerRef }}</span></div>
+                      }
+                    </td>
+                    <td>
+                      {{ p.widthCm }} × {{ p.heightCm }} cm · {{ p.colours }} col<br />
+                      <small class="muted">{{ formatInr(p.priceInr) }}</small>
+                      @if (p.tintedCanvas === false) {
+                        <span class="badge badge-amber" style="margin-left: 4px;">B&amp;W −10%</span>
+                      } @else {
+                        <span class="badge badge-muted" style="margin-left: 4px;">Tint {{ p.outlineTintPercent || 18 }}%</span>
+                      }
+                    </td>
+                    <td>{{ p.pathCount | number }} / {{ p.pathLimit | number }}</td>
+                    <td>
+                      <span class="badge"
+                        [class.badge-sage]="p.status === 'paid'"
+                        [class.badge-amber]="p.status === 'confirmed'"
+                        [class.badge-muted]="p.status === 'draft'">
+                        {{ p.status | titlecase }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="row-btns">
+                        <button type="button" class="btn btn-sm btn-dark" (click)="inspectedPreview.set(p)">Palette ({{ getTotalPots(p) }} pots)</button>
+                        <button type="button" class="btn btn-sm" title="Framed SVG with border outline & logo" (click)="downloadSvg(p)">SVG ↓</button>
+                        @if (p.tintedCanvas !== false && p.plainFramedSvgString) {
+                          <button type="button" class="btn btn-sm" title="Alternate plain B&W framed SVG" (click)="downloadSvg(p, true)">B&amp;W ↓</button>
+                        }
+                        <button type="button" class="btn btn-sm" (click)="downloadColourJpeg(p)">JPEG ↓</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <p class="studio-note">
+          Note: Palette values map clustered CIELAB targets to nearest demo stock codes (<code>PC-XXX</code>) and estimate 3 ml acrylic pot counts from percentage canvas area. Always inspect tiny regions before printing.
+        </p>
+      </section>
+    }
+
+    <!-- TAB 2: PAID ORDERS & COMMISSION LEDGER -->
+    @if (activeTab() === 'orders') {
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Paid custom orders &amp; commissions</h2>
+            <p class="sub">
+              Commission basis:
+              <strong>{{ store.checkoutSettings().commissionBasis === 'net_subtotal' ? 'Net pre-tax kit subtotal' : 'Gross total incl. GST & shipping' }}</strong>
+              ({{ store.checkoutSettings().commissionPercent }}%). Fully refunded orders are excluded.
+            </p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order / Ref</th>
+                <th>Customer &amp; Kit</th>
+                <th>Seller Ref</th>
+                <th>Eligible Value</th>
+                <th>Commission</th>
+                <th>Status</th>
+                <th>Payout &amp; Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of store.orders(); track o.orderRef) {
+                <tr>
+                  <td>
+                    <strong>{{ o.orderRef }}</strong><br />
+                    <small class="muted">{{ o.externalOrderId }} · {{ o.paidAt | date:'dd MMM yyyy' }}</small>
+                  </td>
+                  <td>
+                    {{ o.customerName }}<br />
+                    <small class="muted">{{ o.canvasLabel }} · {{ o.colours }} col</small>
+                  </td>
+                  <td>
+                    @if (o.sellerRef) {
+                      <span class="badge badge-sage">{{ o.sellerRef }}</span>
+                    } @else {
+                      <span class="muted">Direct</span>
+                    }
+                  </td>
+                  <td>
+                    <strong>{{ formatInr(store.getEligibleOrderValue(o)) }}</strong><br />
+                    <small class="muted">Gross {{ formatInr(o.totalInr) }}</small>
+                  </td>
+                  <td>
+                    <strong>{{ formatInr(store.getOrderCommission(o)) }}</strong>
+                    @if (o.commissionPaidAt) {
+                      <div><span class="badge badge-sage">Paid {{ o.commissionPaidAt | date:'dd MMM' }}</span></div>
+                    }
+                  </td>
+                  <td>
+                    <span class="badge"
+                      [class.badge-sage]="o.status === 'paid'"
+                      [class.badge-amber]="o.status === 'pending_verification'"
+                      [class.badge-danger]="o.status === 'refunded'">
+                      {{ o.status === 'pending_verification' ? 'Pending UPI' : (o.status | titlecase) }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="row-btns">
+                      @if (o.status === 'pending_verification') {
+                        <button type="button" class="btn btn-sm btn-sage" (click)="verifyUpiOrder(o)">Verify UPI</button>
+                      }
+                      @if (o.sellerRef && o.status === 'paid') {
+                        <button type="button" class="btn btn-sm" (click)="toggleCommissionPaid(o)">
+                          {{ o.commissionPaidAt ? 'Undo payout' : 'Mark paid' }}
+                        </button>
+                      }
+                      <button type="button" class="btn btn-sm btn-danger" (click)="toggleRefund(o)">
+                        {{ o.status === 'refunded' ? 'Un-refund' : 'Refund' }}
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      class="input comment-input"
+                      placeholder="UTR / admin note"
+                      [ngModel]="o.adminComment"
+                      (ngModelChange)="updateOrderComment(o.orderRef, $event)" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- TAB 3: MAKER-CHECKER ONBOARDING REQUESTS -->
+    @if (activeTab() === 'requests') {
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Maker-checker staff onboarding queue</h2>
+            <p class="sub">Only admin approval activates a reseller login and referral link. Every entry tracks the individual staff submitter.</p>
+          </div>
+          <select class="select filter-select" [ngModel]="requestFilter()" (ngModelChange)="requestFilter.set($event)">
+            <option value="pending">Pending approval</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="all">All requests</option>
+          </select>
+        </div>
+
+        @if (filteredRequests().length === 0) {
+          <p class="empty-state">No onboarding requests match this filter.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Reseller</th>
+                  <th>Contact &amp; UPI</th>
+                  <th>Submitted by (Maker)</th>
+                  <th>Status</th>
+                  <th>Review Note &amp; Action (Checker)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of filteredRequests(); track r.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ r.name }}</strong><br />
+                      <small class="muted">{{ r.instagramHandle }}</small>
+                    </td>
+                    <td>
+                      {{ r.email }} · {{ r.phone }}<br />
+                      <small class="muted">UPI: {{ r.upiNumber }}</small>
+                    </td>
+                    <td>
+                      {{ r.submittedBy }}<br />
+                      <small class="muted">{{ r.submittedAt | date:'dd MMM yyyy, h:mm a' }}</small>
+                    </td>
+                    <td>
+                      <span class="badge"
+                        [class.badge-amber]="r.status === 'pending'"
+                        [class.badge-sage]="r.status === 'approved'"
+                        [class.badge-danger]="r.status === 'rejected'">
+                        {{ r.status | titlecase }}
+                      </span>
+                      @if (r.createdSellerRef) {
+                        <div><small class="muted">{{ r.createdSellerRef }}</small></div>
+                      }
+                    </td>
+                    <td>
+                      @if (r.status === 'pending') {
+                        <input
+                          type="text"
+                          class="input comment-input"
+                          placeholder="Review note (optional)"
+                          [ngModel]="reviewNotes()[r.id] || ''"
+                          (ngModelChange)="setReviewNote(r.id, $event)" />
+                        <div class="row-btns">
+                          <button type="button" class="btn btn-sm btn-sage" (click)="approveRequest(r.id)">Approve &amp; create login</button>
+                          <button type="button" class="btn btn-sm btn-danger" (click)="rejectRequest(r.id)">Reject</button>
+                        </div>
+                      } @else {
+                        <div>{{ r.reviewNote }}</div>
+                        <small class="muted">By {{ r.reviewedBy }} · {{ r.reviewedAt | date:'dd MMM' }}</small>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- TAB 4: RESELLER DIRECTORY -->
+    @if (activeTab() === 'resellers') {
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Active resellers &amp; performance (IST windows)</h2>
+            <p class="sub">Soft-deleting disables the referral link and login while preserving paid order history.</p>
+          </div>
+          <div class="row-btns">
+            <select class="select filter-select" [ngModel]="salesPeriod()" (ngModelChange)="salesPeriod.set($event)">
+              <option value="7d">Last 7 days</option>
+              <option value="15d">Last 15 days</option>
+              <option value="30d">Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="365d">Last 365 days</option>
+              <option value="all">All time</option>
+            </select>
+            <label class="inline-check">
+              <input type="checkbox" [ngModel]="includeDeleted()" (ngModelChange)="includeDeleted.set($event)" />
+              <span>Include deleted</span>
+            </label>
+            <button type="button" class="btn btn-sm btn-primary" (click)="onboardModalOpen.set(true)">+ Onboard reseller</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Reseller</th>
+                <th>Seller Ref</th>
+                <th>Onboarded</th>
+                <th>Rating</th>
+                <th>Paid Sales ({{ salesPeriod() }})</th>
+                <th>Commission</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of visibleResellers(); track r.id) {
+                <tr>
+                  <td>
+                    <strong>{{ r.name }}</strong><br />
+                    <small class="muted">{{ r.instagramHandle }} · UPI {{ r.upiNumber }}</small>
+                  </td>
+                  <td><code>{{ r.sellerRef }}</code></td>
+                  <td>{{ r.onboardedOn }}</td>
+                  <td>{{ r.performanceRating }} / 5 ★</td>
+                  <td>
+                    <strong>{{ formatInr(getResellerSales(r.sellerRef).eligibleInr) }}</strong>
+                    <small class="muted"> ({{ getResellerSales(r.sellerRef).count }} orders)</small>
+                  </td>
+                  <td>{{ formatInr(getResellerSales(r.sellerRef).commissionInr) }}</td>
+                  <td>
+                    @if (r.deleted) {
+                      <span class="badge badge-danger">Deleted</span>
+                    } @else if (r.acceptOrders) {
+                      <span class="badge badge-sage">Active</span>
+                    } @else {
+                      <span class="badge badge-amber">Paused</span>
+                    }
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class.btn-danger]="!r.deleted"
+                      (click)="toggleResellerDelete(r)">
+                      {{ r.deleted ? 'Restore' : 'Delete' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- TAB 5: DYNAMIC PRICING MATRIX -->
+    @if (activeTab() === 'pricing') {
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Canvas sizes, colours &amp; pricing</h2>
+            <p class="sub">Formula: <strong>Final Price = Base Price (₹) + Row Adjustment (₹)</strong>. Changes update Customer Studio immediately.</p>
+          </div>
+          <div class="row-btns">
+            <button type="button" class="btn btn-sm" (click)="addPricingRow()">+ Add row</button>
+            <button type="button" class="btn btn-sm" (click)="resetPricingMatrix()">Reset defaults</button>
+            <button type="button" class="btn btn-sm btn-primary" (click)="savePricingMatrix()">Save catalogue</button>
+          </div>
+        </div>
+
+        <div class="pricing-bar">
+          <div class="field inline-field">
+            <label for="basePriceInput">Base price (₹)</label>
+            <input
+              id="basePriceInput"
+              type="number"
+              class="input"
+              [ngModel]="draftBasePrice()"
+              (ngModelChange)="draftBasePrice.set(+$event)" />
+          </div>
+          <div class="field inline-field">
+            <label for="colFilter">Filter by colour tier</label>
+            <select id="colFilter" class="select" [ngModel]="pricingFilterColour()" (ngModelChange)="pricingFilterColour.set($event)">
+              <option value="all">All tiers ({{ draftRows().length }} rows)</option>
+              <option value="8">8 colours</option>
+              <option value="12">12 colours</option>
+              <option value="18">18 colours</option>
+              <option value="24">24 colours</option>
+              <option value="30">30 colours</option>
+              <option value="36">36 colours</option>
+              <option value="42">42 colours</option>
+              <option value="48">48 colours</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Width (cm)</th>
+                <th>Height (cm)</th>
+                <th>Colours</th>
+                <th>Adjustment (₹)</th>
+                <th>Final Price</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredPricingRows(); track row.id) {
+                <tr>
+                  <td><input type="number" class="input num-in" [ngModel]="row.widthCm" (ngModelChange)="updateRowField(row.id, 'widthCm', $event)" /></td>
+                  <td><input type="number" class="input num-in" [ngModel]="row.heightCm" (ngModelChange)="updateRowField(row.id, 'heightCm', $event)" /></td>
+                  <td><input type="number" class="input num-in" [ngModel]="row.colours" (ngModelChange)="updateRowField(row.id, 'colours', $event)" /></td>
+                  <td><input type="number" class="input num-in" [ngModel]="row.adjustmentInr" (ngModelChange)="updateRowField(row.id, 'adjustmentInr', $event)" /></td>
+                  <td><strong>{{ formatInr(draftBasePrice() + row.adjustmentInr) }}</strong></td>
+                  <td>
+                    <div class="row-btns">
+                      <button type="button" class="btn btn-sm" (click)="duplicatePricingRow(row)">Copy</button>
+                      <button type="button" class="btn btn-sm btn-danger" (click)="deletePricingRow(row.id)">Remove</button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- TAB 6: CHECKOUT & COMMISSION SETTINGS -->
+    @if (activeTab() === 'checkout') {
+      <section class="settings-grid">
+        <div class="card panel">
+          <h2>Shopify Draft Orders setup</h2>
+          <p class="sub">Required Admin API scopes: <code>write_draft_orders</code>, <code>read_orders</code>, <code>write_orders</code>.</p>
+          <div class="field">
+            <label>Store domain</label>
+            <input type="text" class="input"
+              [ngModel]="draftCheckout().shopifyStoreDomain"
+              (ngModelChange)="updateCheckoutField('shopifyStoreDomain', $event)" />
+          </div>
+          <div class="field">
+            <label>Shopify Client ID</label>
+            <input type="text" class="input"
+              [ngModel]="draftCheckout().shopifyClientId"
+              (ngModelChange)="updateCheckoutField('shopifyClientId', $event)" />
+          </div>
+          <p class="studio-note">Client secrets should live only inside Firebase Secret Manager (<code>defineSecret</code>), never in the Angular bundle.</p>
+        </div>
+
+        <div class="card panel">
+          <h2>UPI &amp; Affiliate Commission Rules</h2>
+          <div class="field">
+            <label>Commission calculation basis</label>
+            <select class="select"
+              [ngModel]="draftCheckout().commissionBasis"
+              (ngModelChange)="updateCheckoutField('commissionBasis', $event)">
+              <option value="net_subtotal">Net pre-tax kit subtotal (Recommended · protects margin)</option>
+              <option value="gross_total">Gross order total incl. GST &amp; shipping</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Commission rate (%)</label>
+            <input type="number" class="input" min="1" max="50"
+              [ngModel]="draftCheckout().commissionPercent"
+              (ngModelChange)="updateCheckoutField('commissionPercent', +$event)" />
+          </div>
+          <div class="field">
+            <label>UPI Payee Name</label>
+            <input type="text" class="input"
+              [ngModel]="draftCheckout().upiPayeeName"
+              (ngModelChange)="updateCheckoutField('upiPayeeName', $event)" />
+          </div>
+          <div class="field">
+            <label>UPI VPA</label>
+            <input type="text" class="input"
+              [ngModel]="draftCheckout().upiId"
+              (ngModelChange)="updateCheckoutField('upiId', $event)" />
+          </div>
+          <button type="button" class="btn btn-primary" (click)="saveCheckout()">Save settings</button>
+        </div>
+      </section>
+    }
+  </main>
+</div>
+
+<!-- PRODUCTION PALETTE MODAL -->
+@if (inspectedPreview(); as p) {
+  <div class="modal-backdrop" (click)="inspectedPreview.set(null)">
+    <div class="modal-panel wide-modal" (click)="$event.stopPropagation()">
+      <div class="panel-head">
+        <div>
+          <h2>Locked Production Palette · {{ p.refCode }}</h2>
+          <p class="sub">{{ p.widthCm }} × {{ p.heightCm }} cm · {{ p.palette.length }} colours · Total {{ getTotalPots(p) }} × 3 ml paint pots</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" (click)="inspectedPreview.set(null)">✕</button>
+      </div>
+
+      <div class="row-btns" style="margin-bottom: 14px;">
+        <button type="button" class="btn btn-sm btn-dark" (click)="downloadSvg(p)">Download print SVG ↓</button>
+        <button type="button" class="btn btn-sm" (click)="downloadPaletteCsv(p)">Export paint list CSV ↓</button>
+        <button type="button" class="btn btn-sm" (click)="downloadColourJpeg(p)">Download colour JPEG ↓</button>
+      </div>
+
+      <div class="swatch-grid">
+        @for (sw of p.palette; track sw.index) {
+          <div class="swatch-card">
+            <span class="swatch-tile" [style.background]="sw.hex">{{ sw.index }}</span>
+            <div class="swatch-info">
+              <strong>{{ sw.shadeName }}</strong>
+              <span><code>{{ sw.shadeCode }}</code> · {{ sw.hex }}</span>
+              <small>{{ sw.areaPercent }}% area · {{ sw.regionCount }} regions · <b>{{ sw.estimatedPots }} pot{{ sw.estimatedPots > 1 ? 's' : '' }}</b></small>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+<!-- DIRECT RESELLER ONBOARD MODAL -->
+@if (onboardModalOpen()) {
+  <div class="modal-backdrop" (click)="onboardModalOpen.set(false)">
+    <div class="modal-panel" (click)="$event.stopPropagation()">
+      <div class="panel-head">
+        <h2>Onboard new reseller</h2>
+        <button type="button" class="btn btn-sm btn-ghost" (click)="onboardModalOpen.set(false)">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Full name *</label><input class="input" [ngModel]="newReseller().name" (ngModelChange)="updateNewReseller('name', $event)" /></div>
+        <div class="field"><label>Phone</label><input class="input" [ngModel]="newReseller().phone" (ngModelChange)="updateNewReseller('phone', $event)" /></div>
+        <div class="field"><label>Email *</label><input type="email" class="input" [ngModel]="newReseller().email" (ngModelChange)="updateNewReseller('email', $event)" /></div>
+        <div class="field"><label>Instagram handle</label><input class="input" placeholder="@handle" [ngModel]="newReseller().instagramHandle" (ngModelChange)="updateNewReseller('instagramHandle', $event)" /></div>
+        <div class="field"><label>UPI number (8–10 digits)</label><input class="input" [ngModel]="newReseller().upiNumber" (ngModelChange)="updateNewReseller('upiNumber', $event)" /></div>
+        <div class="field"><label>Onboarded on</label><input type="date" class="input" [ngModel]="newReseller().onboardedOn" (ngModelChange)="updateNewReseller('onboardedOn', $event)" /></div>
+      </div>
+      <div class="field" style="margin-top: 10px;">
+        <label>Address</label>
+        <input class="input" [ngModel]="newReseller().address" (ngModelChange)="updateNewReseller('address', $event)" />
+      </div>
+      <div class="field" style="margin-top: 10px;">
+        <label>UPI QR code (PNG/JPEG, max 512 KB)</label>
+        <input type="file" accept="image/png,image/jpeg" (change)="onQrFileSelected($event)" />
+      </div>
+      <div class="row-btns" style="justify-content: flex-end; margin-top: 16px;">
+        <button type="button" class="btn" (click)="onboardModalOpen.set(false)">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="submitDirectReseller()">Create reseller</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ONE-TIME CREDENTIALS MODAL -->
+@if (newCredsModal(); as creds) {
+  <div class="modal-backdrop" (click)="newCredsModal.set(null)">
+    <div class="modal-panel" (click)="$event.stopPropagation()">
+      <span class="badge badge-sage">✓ Reseller login created</span>
+      <h2 style="margin-top: 8px;">{{ creds.name }}</h2>
+      <p class="sub">Copy these credentials now — the generated password is shown once.</p>
+      <div class="creds-box">
+        <div><span>Seller reference:</span><strong>{{ creds.sellerRef }}</strong></div>
+        <div><span>One-time password:</span><code>{{ creds.password }}</code></div>
+      </div>
+      <div class="row-btns" style="justify-content: flex-end; margin-top: 16px;">
+        <button type="button" class="btn btn-dark" (click)="copyCredentials()">Copy onboarding details</button>
+        <button type="button" class="btn btn-primary" (click)="newCredsModal.set(null)">Done</button>
+      </div>
+    </div>
+  </div>
+}
