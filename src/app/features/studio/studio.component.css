@@ -51,11 +51,21 @@
 .brand-mark .d3 { background: #8CBCA7; }
 .brand-mark .d4 { background: #F6F5F0; }
 
-.brand-mobile-name {
-  display: none;
+.brand-wordmark {
+  display: inline-block;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.brand-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-strong);
+  flex-shrink: 0;
 }
 
 .headline-group {
@@ -64,7 +74,7 @@
 }
 
 .headline-group h1 {
-  font-size: clamp(17px, 1.8vw, 24px);
+  font-size: clamp(15px, 1.45vw, 20px);
   font-weight: 600;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -1109,6 +1119,7 @@
 
 /* ==================== COMPACT LAPTOP WIDTHS (961px - 1180px) ==================== */
 @media (max-width: 1180px) and (min-width: 961px) {
+  .brand-wordmark { font-size: 15.5px; }
   .stepper { gap: 8px; }
   .step-item { font-size: 11px; }
   .header-sub { display: none; }
@@ -1145,8 +1156,8 @@
   }
 
   .brand-mark { width: 26px; height: 26px; border-radius: 7px; padding: 4px; }
-  .brand-mobile-name { display: inline; }
-  .headline-group, .stepper { display: none; }
+  .brand-wordmark { font-size: 15.5px; }
+  .brand-divider, .headline-group, .stepper { display: none; }
 
   .workspace {
     display: flex;

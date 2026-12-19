@@ -29,7 +29,7 @@ import { environment } from '../../../environments/environment';
               name="identifier"
               type="text"
               class="input"
-              placeholder="e.g. admin&#64;palettecraft.demo or PC-RSL-101"
+              placeholder="e.g. admin&#64;varnajaalam.demo or VJ-RSL-101"
               required
               [ngModel]="identifier()"
               (ngModelChange)="identifier.set($event)" />
@@ -68,7 +68,7 @@ import { environment } from '../../../environments/environment';
           </div>
           <p class="demo-note">
             New resellers approved in Admin Studio can also sign in here using their generated
-            <code>PC-RSL-XXX</code> reference and one-time password.
+            <code>VJ-RSL-XXX</code> reference and one-time password.
           </p>
         </div>
       </div>

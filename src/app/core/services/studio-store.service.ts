@@ -13,14 +13,14 @@ import type {
 } from '../models/studio.models';
 
 const STORAGE_KEYS = {
-  pricing: 'pc_pricing_v1',
-  previews: 'pc_previews_v1',
-  orders: 'pc_orders_v1',
-  resellers: 'pc_resellers_v1',
-  requests: 'pc_requests_v1',
-  checkout: 'pc_checkout_v1',
-  referral: 'pc_active_ref_v1',
-  resellerCreds: 'pc_reseller_creds_v1'
+  pricing: 'vj_pricing_v1',
+  previews: 'vj_previews_v1',
+  orders: 'vj_orders_v1',
+  resellers: 'vj_resellers_v1',
+  requests: 'vj_requests_v1',
+  checkout: 'vj_checkout_v1',
+  referral: 'vj_active_ref_v1',
+  resellerCreds: 'vj_reseller_creds_v1'
 };
 
 export const COLOUR_TIERS: number[] = [8, 12, 18, 24, 30, 36, 42, 48];
@@ -90,10 +90,10 @@ function buildSeedResellers(): ResellerRecord[] {
   return [
     {
       id: 'rsl-1',
-      sellerRef: 'PC-RSL-101',
+      sellerRef: 'VJ-RSL-101',
       name: 'Meera Nair',
       phone: '9845012345',
-      email: 'partner@palettecraft.demo',
+      email: 'partner@varnajaalam.demo',
       instagramHandle: '@meeracrafts.in',
       address: 'Indiranagar, Bengaluru 560038',
       upiNumber: '9845012345',
@@ -102,12 +102,12 @@ function buildSeedResellers(): ResellerRecord[] {
       performanceRating: 5,
       acceptOrders: true,
       deleted: false,
-      createdBy: 'ananya.staff@palettecraft.demo',
-      approvedBy: 'admin@palettecraft.demo'
+      createdBy: 'ananya.staff@varnajaalam.demo',
+      approvedBy: 'admin@varnajaalam.demo'
     },
     {
       id: 'rsl-2',
-      sellerRef: 'PC-RSL-102',
+      sellerRef: 'VJ-RSL-102',
       name: 'Rohan Kulkarni',
       phone: '9820198765',
       email: 'rohan@artboxstudio.in',
@@ -119,12 +119,12 @@ function buildSeedResellers(): ResellerRecord[] {
       performanceRating: 4,
       acceptOrders: true,
       deleted: false,
-      createdBy: 'ananya.staff@palettecraft.demo',
-      approvedBy: 'admin@palettecraft.demo'
+      createdBy: 'ananya.staff@varnajaalam.demo',
+      approvedBy: 'admin@varnajaalam.demo'
     },
     {
       id: 'rsl-3',
-      sellerRef: 'PC-RSL-103',
+      sellerRef: 'VJ-RSL-103',
       name: 'Divya Subramanian',
       phone: '9884055612',
       email: 'divya@brushandhue.in',
@@ -136,8 +136,8 @@ function buildSeedResellers(): ResellerRecord[] {
       performanceRating: 4,
       acceptOrders: true,
       deleted: false,
-      createdBy: 'admin@palettecraft.demo',
-      approvedBy: 'admin@palettecraft.demo'
+      createdBy: 'admin@varnajaalam.demo',
+      approvedBy: 'admin@varnajaalam.demo'
     }
   ];
 }
@@ -154,7 +154,7 @@ function buildSeedRequests(): ResellerOnboardingRequest[] {
       upiNumber: '9765411223',
       upiQrDataUrl: null,
       onboardedOn: '2026-12-04',
-      submittedBy: 'staff@palettecraft.demo',
+      submittedBy: 'staff@varnajaalam.demo',
       submittedAt: daysAgoIso(2),
       status: 'pending',
       reviewedBy: null,
@@ -166,19 +166,19 @@ function buildSeedRequests(): ResellerOnboardingRequest[] {
       id: 'req-100',
       name: 'Meera Nair',
       phone: '9845012345',
-      email: 'partner@palettecraft.demo',
+      email: 'partner@varnajaalam.demo',
       instagramHandle: '@meeracrafts.in',
       address: 'Indiranagar, Bengaluru 560038',
       upiNumber: '9845012345',
       upiQrDataUrl: null,
       onboardedOn: '2026-06-14',
-      submittedBy: 'staff@palettecraft.demo',
+      submittedBy: 'staff@varnajaalam.demo',
       submittedAt: daysAgoIso(45),
       status: 'approved',
-      reviewedBy: 'admin@palettecraft.demo',
+      reviewedBy: 'admin@varnajaalam.demo',
       reviewedAt: daysAgoIso(44),
       reviewNote: 'Verified Instagram page and UPI holder name.',
-      createdSellerRef: 'PC-RSL-101'
+      createdSellerRef: 'VJ-RSL-101'
     }
   ];
 }
@@ -186,7 +186,7 @@ function buildSeedRequests(): ResellerOnboardingRequest[] {
 function buildSeedOrders(): OrderRecord[] {
   return [
     {
-      orderRef: 'PC-842190',
+      orderRef: 'VJ-842190',
       externalOrderId: '#SHP-4109',
       previewRef: 'PRV-1021',
       customerName: 'Aarav Menon',
@@ -198,7 +198,7 @@ function buildSeedOrders(): OrderRecord[] {
       taxInr: 219,
       shippingInr: 99,
       totalInr: 2143,
-      sellerRef: 'PC-RSL-101',
+      sellerRef: 'VJ-RSL-101',
       commissionRate: 0.2,
       paymentMethod: 'shopify',
       status: 'paid',
@@ -207,7 +207,7 @@ function buildSeedOrders(): OrderRecord[] {
       adminComment: ''
     },
     {
-      orderRef: 'PC-842144',
+      orderRef: 'VJ-842144',
       externalOrderId: 'pay_Rzp98K21x',
       previewRef: 'PRV-1018',
       customerName: 'Sneha Iyer',
@@ -219,7 +219,7 @@ function buildSeedOrders(): OrderRecord[] {
       taxInr: 288,
       shippingInr: 0,
       totalInr: 2688,
-      sellerRef: 'PC-RSL-101',
+      sellerRef: 'VJ-RSL-101',
       commissionRate: 0.2,
       paymentMethod: 'razorpay',
       status: 'paid',
@@ -228,7 +228,7 @@ function buildSeedOrders(): OrderRecord[] {
       adminComment: 'UPI ref 6342190811'
     },
     {
-      orderRef: 'PC-841990',
+      orderRef: 'VJ-841990',
       externalOrderId: '#SHP-4042',
       previewRef: 'PRV-1009',
       customerName: 'Vikram Rao',
@@ -240,7 +240,7 @@ function buildSeedOrders(): OrderRecord[] {
       taxInr: 207,
       shippingInr: 99,
       totalInr: 2031,
-      sellerRef: 'PC-RSL-102',
+      sellerRef: 'VJ-RSL-102',
       commissionRate: 0.2,
       paymentMethod: 'shopify',
       status: 'paid',
@@ -249,7 +249,7 @@ function buildSeedOrders(): OrderRecord[] {
       adminComment: ''
     },
     {
-      orderRef: 'PC-841812',
+      orderRef: 'VJ-841812',
       externalOrderId: '#SHP-3998',
       previewRef: 'PRV-0997',
       customerName: 'Priya Sharma',
@@ -261,7 +261,7 @@ function buildSeedOrders(): OrderRecord[] {
       taxInr: 216,
       shippingInr: 99,
       totalInr: 2115,
-      sellerRef: 'PC-RSL-101',
+      sellerRef: 'VJ-RSL-101',
       commissionRate: 0.2,
       paymentMethod: 'shopify',
       status: 'refunded',
@@ -275,14 +275,14 @@ function buildSeedOrders(): OrderRecord[] {
 function buildDefaultCheckout(): CheckoutSettings {
   return {
     shopifyConnected: true,
-    shopifyStoreDomain: 'palettecraft-demo.myshopify.com',
+    shopifyStoreDomain: 'varnajaalam-demo.myshopify.com',
     shopifyClientId: 'shpca_demo_9f8a7b6c',
     shopifyScopes: ['write_draft_orders', 'read_orders', 'write_orders'],
     razorpayEnabled: true,
     razorpayKeyId: 'rzp_test_demo123456',
     manualUpiEnabled: true,
-    upiPayeeName: 'PaletteCraft Studio Pvt Ltd',
-    upiId: 'palettecraft@okhdfcbank',
+    upiPayeeName: 'Varnajaalam Pvt Ltd',
+    upiId: 'varnajaalam@okhdfcbank',
     commissionBasis: 'net_subtotal',
     commissionPercent: 20
   };
@@ -400,7 +400,7 @@ export class StudioStoreService {
     const shippingInr = subtotalInr >= 2200 ? 0 : 99;
     const totalInr = subtotalInr + taxInr + shippingInr;
     const rand = Math.floor(100000 + Math.random() * 899999);
-    const orderRef = `PC-${rand}`;
+    const orderRef = `VJ-${rand}`;
 
     const externalOrderId =
       params.paymentMethod === 'shopify'
@@ -532,8 +532,8 @@ export class StudioStoreService {
     approvedBy: string
   ): { reseller: ResellerRecord; oneTimePassword: string } {
     const num = 101 + this.resellers().length + Math.floor(Math.random() * 5);
-    const sellerRef = `PC-RSL-${num}`;
-    const oneTimePassword = `PC@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const sellerRef = `VJ-RSL-${num}`;
+    const oneTimePassword = `VJ@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
     const reseller: ResellerRecord = {
       id: `rsl-${Date.now()}`,

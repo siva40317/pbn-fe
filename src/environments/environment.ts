@@ -7,7 +7,7 @@ export const environment = {
   useFirebaseBackend: false,
   apiBaseUrl: 'http://localhost:5001/your-project-id/asia-south1/api',
   whatsappNumber: '919999999999',
-  brandName: 'PaletteCraft Studio',
+  brandName: 'Varnajaalam',
   firebase: {
     apiKey: 'REPLACE_ME',
     authDomain: 'your-project-id.firebaseapp.com',

@@ -88,7 +88,7 @@ export interface PbnPaletteSwatch {
   g: number;
   b: number;
   hex: string;
-  shadeCode: string;         // Mapped studio stock code (e.g. PC-104)
+  shadeCode: string;         // Mapped studio stock code (e.g. VJ-104)
   shadeName: string;
   pixelCount: number;
   areaPercent: number;

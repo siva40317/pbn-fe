@@ -1030,7 +1030,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
         : s.tintedCanvas
         ? `pbn-tinted-${s.outlineTintPercent}pct`
         : 'pbn-classic-bw';
-    a.download = `palettecraft-${safeName}-${this.currentRefCode()}-${suffix}.jpg`;
+    a.download = `varnajaalam-${safeName}-${this.currentRefCode()}-${suffix}.jpg`;
     a.click();
     this.toast.show(
       mode === 'colour'

@@ -201,7 +201,7 @@ export class AdminComponent {
   }
 
   approveRequest(reqId: string): void {
-    const reviewer = this.auth.session()?.email ?? 'admin@palettecraft.demo';
+    const reviewer = this.auth.session()?.email ?? 'admin@varnajaalam.demo';
     const note = this.reviewNotes()[reqId] ?? '';
     const created = this.store.approveOnboardingRequest(reqId, reviewer, note);
     if (created) {
@@ -215,7 +215,7 @@ export class AdminComponent {
   }
 
   rejectRequest(reqId: string): void {
-    const reviewer = this.auth.session()?.email ?? 'admin@palettecraft.demo';
+    const reviewer = this.auth.session()?.email ?? 'admin@varnajaalam.demo';
     const note = this.reviewNotes()[reqId] ?? '';
     this.store.rejectOnboardingRequest(reqId, reviewer, note);
     this.toast.show('Onboarding request rejected.');
@@ -250,7 +250,7 @@ export class AdminComponent {
       this.toast.show('Reseller name and email are required.');
       return;
     }
-    const admin = this.auth.session()?.email ?? 'admin@palettecraft.demo';
+    const admin = this.auth.session()?.email ?? 'admin@varnajaalam.demo';
     const created = this.store.createResellerDirect(d, admin, admin);
     this.onboardModalOpen.set(false);
     this.newReseller.set({
@@ -275,7 +275,7 @@ export class AdminComponent {
     const c = this.newCredsModal();
     if (!c) return;
     const link = `${window.location.origin}/?ref=${c.sellerRef}`;
-    const text = `PaletteCraft Partner Login\nName: ${c.name}\nSeller Ref: ${c.sellerRef}\nPassword: ${c.password}\nReferral Link: ${link}`;
+    const text = `Varnajaalam Partner Login\nName: ${c.name}\nSeller Ref: ${c.sellerRef}\nPassword: ${c.password}\nReferral Link: ${link}`;
     void navigator.clipboard?.writeText(text);
     this.toast.show('Onboarding credentials copied to clipboard.');
   }

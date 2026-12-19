@@ -147,7 +147,7 @@ export class PartnerComponent {
   private readonly toast = inject(ToastService);
 
   readonly period = signal<SalesPeriod>('30d');
-  readonly sellerRef = computed(() => this.auth.session()?.sellerRef ?? 'PC-RSL-101');
+  readonly sellerRef = computed(() => this.auth.session()?.sellerRef ?? 'VJ-RSL-101');
 
   readonly referralUrl = computed(() => `${window.location.origin}/?ref=${this.sellerRef()}`);
 

@@ -120,7 +120,7 @@ function classifyShade(r: number, g: number, b: number, idx: number): { code: st
 
   const hash = ((r * 3 + g * 5 + b * 7 + idx * 11) % 899) + 100;
   return {
-    code: `PC-${hash}`,
+    code: `VJ-${hash}`,
     name: `${tone}${hueName}`.trim()
   };
 }
@@ -1380,7 +1380,7 @@ export interface FramedSvgOptions {
 
 /**
  * Wraps any inner vector PBN SVG with a print-ready double border outline frame,
- * corner alignment/crop ticks, geometric 4-dot PaletteCraft Studio brand logo,
+ * corner alignment/crop ticks, geometric 4-dot Varnajaalam brand logo,
  * and kit specifications footer. Shared between browser exports and Node.js Cloud Functions.
  */
 export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
@@ -1441,8 +1441,8 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     `<rect x="${pad - matInset}" y="${pad - matInset}" width="${aw + matInset * 2}" height="${ah + matInset * 2}" fill="#FCFBF8" stroke="#9AA19D" stroke-width="${thinSw}"/>`,
 
     // Nested artwork clipped strictly to canvas boundary
-    `<defs><clipPath id="pc-art-clip"><rect x="0" y="0" width="${aw}" height="${ah}"/></clipPath></defs>`,
-    `<g transform="translate(${pad}, ${pad})" clip-path="url(#pc-art-clip)">`,
+    `<defs><clipPath id="vj-art-clip"><rect x="0" y="0" width="${aw}" height="${ah}"/></clipPath></defs>`,
+    `<g transform="translate(${pad}, ${pad})" clip-path="url(#vj-art-clip)">`,
     innerBody,
     `</g>`,
 
@@ -1483,7 +1483,7 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     `<line x1="${pad}" y1="${divY}" x2="${pad + aw}" y2="${divY}" stroke="#E2E0D6" stroke-width="${thinSw}"/>`
   );
 
-  // PaletteCraft 4-dot geometric brand logo mark
+  // Varnajaalam 4-dot geometric brand logo mark
   parts.push(
     `<g transform="translate(${pad}, ${fy})">`,
     `<rect width="${logoSize}" height="${logoSize}" rx="${logoR}" fill="#1E5643"/>`,

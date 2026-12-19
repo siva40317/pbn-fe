@@ -6,7 +6,7 @@
     "analytics": false
   },
   "projects": {
-    "palettecraft-studio": {
+    "varnajaalam": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -16,7 +16,7 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "outputPath": "dist/palettecraft-studio",
+            "outputPath": "dist/varnajaalam",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": [
@@ -69,10 +69,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "palettecraft-studio:build:production"
+              "buildTarget": "varnajaalam:build:production"
             },
             "development": {
-              "buildTarget": "palettecraft-studio:build:development"
+              "buildTarget": "varnajaalam:build:development"
             }
           },
           "defaultConfiguration": "development"

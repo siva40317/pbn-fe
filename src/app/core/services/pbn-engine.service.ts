@@ -496,7 +496,7 @@ export class PbnEngineService implements OnDestroy {
 
   /**
    * Builds a crisp 1,600px-wide branded JPEG output file with double border outline frame,
-   * corner crop marks, geometric 4-dot PaletteCraft Studio logo, and kit metadata.
+   * corner crop marks, geometric 4-dot Varnajaalam logo, and kit metadata.
    * Supports both full Colour preview and Tinted/Classic B&W numbered PBN outline preview.
    */
   async buildBrandedPreviewJpeg(params: {
@@ -613,7 +613,7 @@ export class PbnEngineService implements OnDestroy {
       ctx.lineWidth = 1.5;
       drawTick(pad, divY, pad + innerW, divY);
 
-      // Geometric 4-dot PaletteCraft Studio brand logo mark
+      // Geometric 4-dot Varnajaalam brand logo mark
       const lx = pad;
       const ly = divY + 22;
       const ls = 62;

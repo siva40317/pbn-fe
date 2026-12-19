@@ -7,8 +7,9 @@
           <span class="dot d1"></span><span class="dot d2"></span>
           <span class="dot d3"></span><span class="dot d4"></span>
         </span>
-        <span class="brand-mobile-name">{{ brandName }}</span>
+        <span class="brand-wordmark">{{ brandName }}</span>
       </a>
+      <span class="brand-divider" aria-hidden="true"></span>
       <div class="headline-group">
         <h1>Give your memories <em>a little colour.</em></h1>
         <p class="header-sub">Create a custom paint-by-numbers preview privately in your browser.</p>
@@ -793,7 +794,7 @@
       </div>
 
       <p class="lock-note">
-        Production paint formulas are locked to Admin Studio. Outputs include cut border frame &amp; studio logo.
+        Production paint formulas are locked to {{ brandName }} Admin. Outputs include cut border frame &amp; {{ brandName }} logo.
       </p>
 
       <ul class="trust-list">
@@ -1187,7 +1188,7 @@
             @else if (checkoutStep() === 'pay') { Complete payment }
             @else { Order confirmed }
           </h2>
-          <p class="card-sub">Preview reference: {{ currentRefCode() }}</p>
+          <p class="card-sub">{{ brandName }} · Preview reference: {{ currentRefCode() }}</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" (click)="closeCheckout()">✕</button>
       </div>
@@ -1352,7 +1353,7 @@
       <div class="modal-head">
         <div>
           <h2>Open my order</h2>
-          <p class="card-sub">Enter an order or preview reference (demo: <code>PC-842190</code>)</p>
+          <p class="card-sub">Enter an order or preview reference (demo: <code>VJ-842190</code>)</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" (click)="lookupOpen.set(false)">✕</button>
       </div>
@@ -1361,7 +1362,7 @@
         <input
           type="text"
           class="input"
-          placeholder="e.g. PC-842190"
+          placeholder="e.g. VJ-842190"
           [ngModel]="lookupQuery()"
           (ngModelChange)="lookupQuery.set($event)"
           (keyup.enter)="runOrderLookup()" />
@@ -1369,7 +1370,7 @@
       </div>
 
       @if (lookupNotFound()) {
-        <p class="alert-muted">No order found matching "{{ lookupQuery() }}". Try <strong>PC-842190</strong>.</p>
+        <p class="alert-muted">No order found matching "{{ lookupQuery() }}". Try <strong>VJ-842190</strong>.</p>
       }
 
       @if (lookupResult(); as ord) {

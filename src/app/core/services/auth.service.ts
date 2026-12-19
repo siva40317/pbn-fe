@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { StudioStoreService } from './studio-store.service';
 import type { UserRole, UserSession } from '../models/studio.models';
 
-const SESSION_KEY = 'pc_user_session_v1';
+const SESSION_KEY = 'vj_user_session_v1';
 
 interface DemoAccount {
   uid: string;
@@ -18,28 +18,28 @@ interface DemoAccount {
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   {
     uid: 'uid-admin-1',
-    identifier: 'admin@palettecraft.demo',
+    identifier: 'admin@varnajaalam.demo',
     password: 'Admin@123',
-    email: 'admin@palettecraft.demo',
+    email: 'admin@varnajaalam.demo',
     displayName: 'Studio Admin',
     role: 'admin'
   },
   {
     uid: 'uid-staff-1',
-    identifier: 'staff@palettecraft.demo',
+    identifier: 'staff@varnajaalam.demo',
     password: 'Staff@123',
-    email: 'staff@palettecraft.demo',
+    email: 'staff@varnajaalam.demo',
     displayName: 'Ananya (Operations)',
     role: 'staff'
   },
   {
     uid: 'uid-rsl-101',
-    identifier: 'PC-RSL-101',
+    identifier: 'VJ-RSL-101',
     password: 'Partner@123',
-    email: 'partner@palettecraft.demo',
+    email: 'partner@varnajaalam.demo',
     displayName: 'Meera Nair',
     role: 'reseller',
-    sellerRef: 'PC-RSL-101'
+    sellerRef: 'VJ-RSL-101'
   }
 ];
 

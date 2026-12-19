@@ -239,7 +239,7 @@ export class StaffComponent {
     }
     this.store.submitOnboardingRequest({
       ...f,
-      submittedBy: this.auth.session()?.email ?? 'staff@palettecraft.demo'
+      submittedBy: this.auth.session()?.email ?? 'staff@varnajaalam.demo'
     });
     this.form.set({
       name: '',
