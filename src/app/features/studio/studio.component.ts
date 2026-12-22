@@ -13,6 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { FIXED_SHADE_POOLS } from '../../core/pbn/master-palette';
 import { SAMPLE_PHOTOS, SamplePhoto } from '../../core/pbn/sample-images';
 import { AuthService } from '../../core/services/auth.service';
 import { PbnEngineService } from '../../core/services/pbn-engine.service';
@@ -26,10 +27,12 @@ import type {
   CanvasPreset,
   DifficultyPreset,
   FitMode,
+  FixedShadePool,
   ImageTrimRect,
   OrderRecord,
   Orientation,
   PaymentMethod,
+  PaletteMode,
   PbnPreviewOutput,
   PbnSettings,
   QualityPreset,
@@ -62,6 +65,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly brandName = environment.brandName;
   readonly colourTiers = COLOUR_TIERS;
   readonly tintSteps: number[] = [12, 18, 26];
+  readonly fixedShadePools = FIXED_SHADE_POOLS;
   readonly allPresets = CANVAS_PRESETS;
   readonly samples: SamplePhoto[] = SAMPLE_PHOTOS;
   readonly sampleThumbs = signal<Record<string, string>>({});
@@ -91,6 +95,8 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   // Settings signal (portrait-friendly defaults + optimal 18% translucent canvas tint)
   readonly settings = signal<PbnSettings>({
     colours: 24,
+    paletteMode: 'dynamic',
+    fixedShadePool: 72,
     orientation: 'portrait',
     widthCm: 40,
     heightCm: 50,
@@ -159,6 +165,10 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!out) return '';
     return this.settings().tintedCanvas ? out.tintedOutlineDataUrl : out.plainOutlineDataUrl;
   });
+
+  readonly paletteMode = computed<PaletteMode>(() => this.settings().paletteMode ?? 'dynamic');
+
+  readonly fixedShadePool = computed<FixedShadePool>(() => this.settings().fixedShadePool ?? 72);
 
   // Filtered canvas presets for current orientation
   readonly visiblePresets = computed<Array<CanvasPreset & { dispW: number; dispH: number; key: string }>>(() => {
@@ -616,6 +626,21 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   setColours(count: number): void {
     this.settings.update((s) => ({ ...s, colours: count }));
     this.onCleanupOrPaletteChanged();
+  }
+
+  setPaletteMode(mode: PaletteMode): void {
+    if (this.paletteMode() === mode) return;
+    this.settings.update((s) => ({ ...s, paletteMode: mode }));
+    this.onCleanupOrPaletteChanged();
+  }
+
+  setFixedShadePool(pool: number | string): void {
+    const clean = Number(pool) as FixedShadePool;
+    if (!this.fixedShadePools.includes(clean) || this.fixedShadePool() === clean) return;
+    this.settings.update((s) => ({ ...s, fixedShadePool: clean }));
+    if (this.paletteMode() !== 'dynamic') {
+      this.onCleanupOrPaletteChanged();
+    }
   }
 
   setQuality(quality: QualityPreset): void {

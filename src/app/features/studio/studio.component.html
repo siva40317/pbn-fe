@@ -641,6 +641,11 @@
           } @else {
             <i class="status-dot"></i> Ready
           }
+          @if (paletteMode() !== 'dynamic') {
+            <span class="status-mode-pill">
+              {{ paletteMode() === 'hybrid' ? 'Hybrid' : 'Fixed' }} {{ fixedShadePool() }}
+            </span>
+          }
         </span>
 
         <span class="status-center">
@@ -781,6 +786,77 @@
           </div>
         </div>
 
+        <div class="opt-block">
+          <div class="s-head">
+            <span class="opt-label no-mb">Paint shades</span>
+            @if (paletteMode() !== 'dynamic') {
+              @if (preview(); as out) {
+                @if (out.paletteMatch; as match) {
+                  <span class="match-chip" [class.warn]="match.accuracyPct < 90">
+                    {{ match.accuracyPct }}% match
+                  </span>
+                }
+              }
+            }
+          </div>
+          <div class="palette-ctl-row">
+            <div class="orient-seg flex-1" role="group" aria-label="Paint palette mode">
+              <button
+                type="button"
+                [class.selected]="paletteMode() === 'dynamic'"
+                title="Compute unconstrained photo-specific paint shades"
+                (click)="setPaletteMode('dynamic')">
+                Dyn.
+              </button>
+              <button
+                type="button"
+                [class.selected]="paletteMode() === 'fixed'"
+                title="Restrict output to fixed studio stock paint shades"
+                (click)="setPaletteMode('fixed')">
+                Fixed
+              </button>
+              <button
+                type="button"
+                [class.selected]="paletteMode() === 'hybrid'"
+                title="Use stock shades and auto-mix only extreme outlier shades"
+                (click)="setPaletteMode('hybrid')">
+                Hybrid
+              </button>
+            </div>
+            @if (paletteMode() !== 'dynamic') {
+              <select
+                class="select palette-select"
+                aria-label="Master shade pool size"
+                [ngModel]="fixedShadePool()"
+                (ngModelChange)="setFixedShadePool($event)">
+                @for (pool of fixedShadePools; track pool) {
+                  <option [ngValue]="pool">{{ pool }} sh.</option>
+                }
+              </select>
+            }
+          </div>
+          @if (paletteMode() !== 'dynamic') {
+            @if (preview(); as out) {
+              @if (out.paletteMatch; as match) {
+                <span class="palette-meta">
+                  @if (match.mode === 'hybrid') {
+                    {{ match.stockCount }} stock
+                    @if (match.customMixCount) {
+                      &middot; {{ match.customMixCount }} mix
+                    }
+                    &middot; &Delta;E {{ match.meanDeltaE.toFixed(1) }}
+                  } @else {
+                    Avg &Delta;E {{ match.meanDeltaE.toFixed(1) }}
+                    @if (match.highDriftCount > 0) {
+                      &middot; {{ match.highDriftCount }} high-drift
+                    }
+                  }
+                </span>
+              }
+            }
+          }
+        </div>
+
         <button
           type="button"
           class="tune-link"
@@ -869,7 +945,7 @@
 
         <!-- TAB 2: CANVAS -->
         @if (mobileTab() === 'canvas') {
-          <div class="m-pane">
+          <div class="m-pane m-pane-tight">
             <div class="m-colour-row">
               @for (tier of colourTiers; track tier) {
                 <button
@@ -879,6 +955,24 @@
                   (click)="setColours(tier)">
                   {{ tier }}
                 </button>
+              }
+            </div>
+            <div class="m-row gap-sm">
+              <div class="orient-seg flex-1" role="group" aria-label="Paint palette mode">
+                <button type="button" [class.selected]="paletteMode() === 'dynamic'" (click)="setPaletteMode('dynamic')">Dynamic</button>
+                <button type="button" [class.selected]="paletteMode() === 'fixed'" (click)="setPaletteMode('fixed')">Fixed</button>
+                <button type="button" [class.selected]="paletteMode() === 'hybrid'" (click)="setPaletteMode('hybrid')">Hybrid</button>
+              </div>
+              @if (paletteMode() !== 'dynamic') {
+                <select
+                  class="select palette-select m-palette-select"
+                  aria-label="Master shade pool size"
+                  [ngModel]="fixedShadePool()"
+                  (ngModelChange)="setFixedShadePool($event)">
+                  @for (pool of fixedShadePools; track pool) {
+                    <option [ngValue]="pool">{{ pool }} shades</option>
+                  }
+                </select>
               }
             </div>
             <div class="orient-seg">

@@ -1,9 +1,17 @@
 import type {
+  FixedShadePool,
+  PaletteMatchSummary,
+  PaletteMode,
   PbnLabelPoint,
   PbnPaletteSwatch,
   PbnWorkerRequest,
   PbnWorkerResponse
 } from '../models/studio.models';
+import {
+  MasterPaintShade,
+  matchClustersToFixedPool,
+  perceptualLabDistSq
+} from './master-palette';
 
 /**
  * Deterministic PRNG (Mulberry32) so browser previews and Node.js backend
@@ -191,6 +199,33 @@ function bilateralDenoise(src: Uint8ClampedArray, w: number, h: number, passes =
   return curr;
 }
 
+let cachedDenoiseKey = '';
+let cachedDenoiseBuf: Uint8ClampedArray | null = null;
+
+function computeFrameKey(src: Uint8ClampedArray, w: number, h: number): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  const len = src.length;
+  const step = Math.max(4, Math.floor(len / 4096) & ~3);
+  for (let i = 0; i < len; i += step) {
+    const v = src[i] | (src[i + 1] << 8) | (src[i + 2] << 16);
+    h1 = Math.imul(h1 ^ v, 0x01000193);
+    h2 = Math.imul(h2 ^ (v + i), 0x85ebca6b);
+  }
+  return `${w}x${h}:${len}:${h1 >>> 0}:${h2 >>> 0}`;
+}
+
+function bilateralDenoiseCached(src: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
+  const key = computeFrameKey(src, w, h);
+  if (cachedDenoiseKey === key && cachedDenoiseBuf && cachedDenoiseBuf.length === src.length) {
+    return cachedDenoiseBuf;
+  }
+  const denoised = bilateralDenoise(src, w, h, 2);
+  cachedDenoiseKey = key;
+  cachedDenoiseBuf = denoised;
+  return denoised;
+}
+
 /**
  * Deterministic K-means++ quantization in CIELAB space with 6-bit RGB LUT (64^3).
  * Preserves subtle skin-tone gradients and facial details far better than 5-bit RGB.
@@ -199,8 +234,18 @@ function quantizeLabKMeans(
   rgba: Uint8ClampedArray,
   pixelCount: number,
   k: number,
-  seed: number
-): { labels: Uint8Array; centersLab: Float32Array; centersRgb: Uint8Array } {
+  seed: number,
+  paletteMode: PaletteMode = 'dynamic',
+  fixedShadePool: FixedShadePool = 72
+): {
+  labels: Uint8Array;
+  centersLab: Float32Array;
+  centersRgb: Uint8Array;
+  matchedShades?: MasterPaintShade[];
+  matchDeltaEs?: Float32Array;
+  isCustomMixFlags?: Uint8Array;
+  paletteMatch: PaletteMatchSummary;
+} {
   const rng = createRng(seed);
   const targetSamples = Math.min(pixelCount, 24000);
   const step = Math.max(1, Math.floor(pixelCount / targetSamples));
@@ -311,25 +356,61 @@ function quantizeLabKMeans(
     if (maxShift < 0.18) break;
   }
 
-  // Sort centroids dark -> light for logical paint-pot numbering
-  const order = Array.from({ length: k }, (_, i) => i).sort(
-    (i, j) => centers[i * 3] - centers[j * 3]
-  );
-  const sortedLab = new Float32Array(k * 3);
-  const centersRgb = new Uint8Array(k * 3);
-  for (let ni = 0; ni < k; ni++) {
-    const oi = order[ni];
-    const L = centers[oi * 3];
-    const a = centers[oi * 3 + 1];
-    const b = centers[oi * 3 + 2];
-    sortedLab[ni * 3] = L;
-    sortedLab[ni * 3 + 1] = a;
-    sortedLab[ni * 3 + 2] = b;
-    const [r, g, bl] = labToRgb(L, a, b);
-    centersRgb[ni * 3] = r;
-    centersRgb[ni * 3 + 1] = g;
-    centersRgb[ni * 3 + 2] = bl;
+  let sortedLab: Float32Array;
+  let centersRgb: Uint8Array;
+  let matchedShades: MasterPaintShade[] | undefined;
+  let matchDeltaEs: Float32Array | undefined;
+  let isCustomMixFlags: Uint8Array | undefined;
+  let paletteMatch: PaletteMatchSummary;
+
+  if (paletteMode === 'fixed' || paletteMode === 'hybrid') {
+    const matched = matchClustersToFixedPool(
+      centers,
+      sampleLab,
+      actualSamples,
+      k,
+      fixedShadePool,
+      paletteMode
+    );
+    sortedLab = matched.centersLab;
+    centersRgb = matched.centersRgb;
+    matchedShades = matched.matchedShades;
+    matchDeltaEs = matched.matchDeltaEs;
+    isCustomMixFlags = matched.isCustomMixFlags;
+    paletteMatch = matched.summary;
+  } else {
+    // Sort centroids dark -> light for logical paint-pot numbering
+    const order = Array.from({ length: k }, (_, i) => i).sort(
+      (i, j) => centers[i * 3] - centers[j * 3]
+    );
+    sortedLab = new Float32Array(k * 3);
+    centersRgb = new Uint8Array(k * 3);
+    for (let ni = 0; ni < k; ni++) {
+      const oi = order[ni];
+      const L = centers[oi * 3];
+      const a = centers[oi * 3 + 1];
+      const b = centers[oi * 3 + 2];
+      sortedLab[ni * 3] = L;
+      sortedLab[ni * 3 + 1] = a;
+      sortedLab[ni * 3 + 2] = b;
+      const [r, g, bl] = labToRgb(L, a, b);
+      centersRgb[ni * 3] = r;
+      centersRgb[ni * 3 + 1] = g;
+      centersRgb[ni * 3 + 2] = bl;
+    }
+    paletteMatch = {
+      mode: 'dynamic',
+      poolSize: null,
+      meanDeltaE: 0,
+      maxDeltaE: 0,
+      accuracyPct: 100,
+      highDriftCount: 0,
+      stockCount: 0,
+      customMixCount: k
+    };
   }
+  const activeK = Math.round(sortedLab.length / 3);
+  const usePerceptual = paletteMode !== 'dynamic';
 
   // Assign every pixel using 6-bit RGB cache (64^3 = 262,144 entries = 512 KB)
   const lut = new Int16Array(262144);
@@ -347,11 +428,19 @@ function quantizeLabKMeans(
       const [L, a, lb] = rgbToLab((r & 0xfc) + 2, (g & 0xfc) + 2, (b & 0xfc) + 2);
       let best = 0;
       let bestD = Infinity;
-      for (let c = 0; c < k; c++) {
-        const dL = L - sortedLab[c * 3];
-        const da = a - sortedLab[c * 3 + 1];
-        const db = lb - sortedLab[c * 3 + 2];
-        const d2 = dL * dL + da * da + db * db;
+      for (let c = 0; c < activeK; c++) {
+        const cL = sortedLab[c * 3];
+        const ca = sortedLab[c * 3 + 1];
+        const cb = sortedLab[c * 3 + 2];
+        let d2: number;
+        if (usePerceptual) {
+          d2 = perceptualLabDistSq(L, a, lb, cL, ca, cb);
+        } else {
+          const dL = L - cL;
+          const da = a - ca;
+          const db = lb - cb;
+          d2 = dL * dL + da * da + db * db;
+        }
         if (d2 < bestD) {
           bestD = d2;
           best = c;
@@ -363,7 +452,15 @@ function quantizeLabKMeans(
     labels[p] = assigned;
   }
 
-  return { labels, centersLab: sortedLab, centersRgb };
+  return {
+    labels,
+    centersLab: sortedLab,
+    centersRgb,
+    matchedShades,
+    matchDeltaEs,
+    isCustomMixFlags,
+    paletteMatch
+  };
 }
 
 interface FacetInfo {
@@ -1075,7 +1172,9 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
     showColourBorders,
     outlineTintPercent,
     seed,
-    canvasAreaCm2
+    canvasAreaCm2,
+    paletteMode = 'dynamic',
+    fixedShadePool = 72
   } = req;
   const pixelCount = w * h;
   const maxEdge = Math.max(w, h);
@@ -1083,15 +1182,30 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
   const resScale = maxEdge / 500;
   const srcRgba = new Uint8ClampedArray(req.rgbaBuffer);
 
-  // 1. Two-pass edge-preserving bilateral denoise
-  const denoised = bilateralDenoise(srcRgba, w, h, 2);
+  // 1. Two-pass edge-preserving bilateral denoise (cached across Fixed/Dynamic toggles)
+  const denoised = bilateralDenoiseCached(srcRgba, w, h);
 
   // 2. High-fidelity perceptual K-means++ quantization in CIELAB (6-bit LUT)
   const k = Math.max(2, Math.min(48, colours));
-  let { labels: colorMap, centersLab, centersRgb } = quantizeLabKMeans(denoised, pixelCount, k, seed);
+  const quant = quantizeLabKMeans(
+    denoised,
+    pixelCount,
+    k,
+    seed,
+    paletteMode,
+    fixedShadePool
+  );
+  let colorMap = quant.labels;
+  const centersLab = quant.centersLab;
+  const centersRgb = quant.centersRgb;
+  const matchedShades = quant.matchedShades;
+  const matchDeltaEs = quant.matchDeltaEs;
+  const isCustomMixFlags = quant.isCustomMixFlags;
+  const paletteMatch = quant.paletteMatch;
+  const activeK = Math.round(centersLab.length / 3);
 
   // 3. Single gentle mode filter to remove stray 1px JPEG speckles
-  colorMap = modeFilter(colorMap, w, h, k, 6);
+  colorMap = modeFilter(colorMap, w, h, activeK, 6);
 
   // 4. Connected components + weighted adjacency graph
   let { facetMap, facets } = buildFacets(colorMap, w, h);
@@ -1183,7 +1297,7 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
   }
 
   // Final light smoothing pass for cleaner organic curves
-  colorMap = modeFilter(colorMap, w, h, k, 6);
+  colorMap = modeFilter(colorMap, w, h, activeK, 6);
 
   // Rebuild final contiguous facets (coalesces same-colour regions now touching)
   const rebuilt = buildFacets(colorMap, w, h);
@@ -1191,19 +1305,19 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
   const finalFacets = rebuilt.facets;
 
   // Compact active colours
-  const colorPixels = new Int32Array(k);
-  const colorRegions = new Int32Array(k);
+  const colorPixels = new Int32Array(activeK);
+  const colorRegions = new Int32Array(activeK);
   for (const f of finalFacets) {
     colorPixels[f.color] += f.area;
     colorRegions[f.color]++;
   }
 
-  const remap = new Int16Array(k);
+  const remap = new Int16Array(activeK);
   remap.fill(-1);
   const palette: PbnPaletteSwatch[] = [];
   let activeIdx = 0;
 
-  for (let c = 0; c < k; c++) {
+  for (let c = 0; c < activeK; c++) {
     if (colorPixels[c] === 0) continue;
     remap[c] = activeIdx;
     const r = centersRgb[c * 3];
@@ -1212,7 +1326,12 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
     const areaPercent = (colorPixels[c] / pixelCount) * 100;
     const shadeAreaCm2 = (colorPixels[c] / pixelCount) * canvasAreaCm2;
     const estimatedPots = Math.max(1, Math.ceil(shadeAreaCm2 / 190));
-    const meta = classifyShade(r, g, b, activeIdx + 1);
+    const fixedShade = matchedShades ? matchedShades[c] : undefined;
+    const meta = fixedShade
+      ? { code: fixedShade.code, name: fixedShade.name }
+      : classifyShade(r, g, b, activeIdx + 1);
+    const matchDeltaE = matchDeltaEs ? Math.round(matchDeltaEs[c] * 10) / 10 : undefined;
+    const isCustomMix = isCustomMixFlags ? isCustomMixFlags[c] === 1 : undefined;
     palette.push({
       index: activeIdx + 1,
       r,
@@ -1224,7 +1343,9 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
       pixelCount: colorPixels[c],
       areaPercent: Math.round(areaPercent * 10) / 10,
       estimatedPots,
-      regionCount: colorRegions[c]
+      regionCount: colorRegions[c],
+      ...(matchDeltaE !== undefined ? { matchDeltaE } : {}),
+      ...(isCustomMix ? { isCustomMix: true } : {})
     });
     activeIdx++;
   }
@@ -1344,7 +1465,8 @@ export function processPbnImage(req: PbnWorkerRequest): PbnWorkerResponse {
     labels,
     pathCount,
     regionCount: finalFacets.length,
-    elapsedMs
+    elapsedMs,
+    paletteMatch
   };
 }
 

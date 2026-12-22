@@ -1921,3 +1921,50 @@
     right: -34px;
   }
 }
+
+/* ==================== FIXED / DYNAMIC PALETTE SWITCH ==================== */
+.palette-ctl-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.palette-select {
+  width: 68px;
+  flex-shrink: 0;
+  padding: 3px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  min-height: 29px;
+}
+
+.m-palette-select {
+  width: 92px;
+  min-height: 25px;
+  padding: 2px 5px;
+}
+
+.match-chip {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent) !important;
+}
+
+.match-chip.warn {
+  color: #B4690E !important;
+}
+
+.palette-meta {
+  font-size: 10px;
+  color: var(--ink-subtle);
+  line-height: 1.2;
+}
+
+.status-mode-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}

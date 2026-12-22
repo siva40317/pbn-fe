@@ -8,6 +8,21 @@ export type FitMode = 'cover' | 'contain';
 
 export type QualityPreset = 'fast' | 'high' | 'ultra';
 
+export type PaletteMode = 'dynamic' | 'fixed' | 'hybrid';
+
+export type FixedShadePool = 60 | 72 | 96 | 120 | 150;
+
+export interface PaletteMatchSummary {
+  mode: PaletteMode;
+  poolSize: FixedShadePool | null;
+  meanDeltaE: number;
+  maxDeltaE: number;
+  accuracyPct: number;
+  highDriftCount: number;
+  stockCount?: number;
+  customMixCount?: number;
+}
+
 export type SalesPeriod = '7d' | '15d' | '30d' | '90d' | '365d' | 'all';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
@@ -80,6 +95,10 @@ export interface PbnSettings {
   panX: number;              // -1 to 1 normalized offset
   panY: number;              // -1 to 1 normalized offset
   seed: number;
+  /** 'dynamic' = unconstrained; 'fixed' = 100% stock catalog; 'hybrid' = stock + auto-mix outliers. */
+  paletteMode?: PaletteMode;
+  /** Active master shade count when paletteMode is 'fixed' or 'hybrid' (60 / 72 / 96 / 120 / 150). */
+  fixedShadePool?: FixedShadePool;
 }
 
 export interface PbnPaletteSwatch {
@@ -94,6 +113,8 @@ export interface PbnPaletteSwatch {
   areaPercent: number;
   estimatedPots: number;     // 3ml pot estimate based on canvas area
   regionCount: number;
+  matchDeltaE?: number;
+  isCustomMix?: boolean;
 }
 
 export interface PbnLabelPoint {
@@ -116,6 +137,8 @@ export interface PbnWorkerRequest {
   outlineTintPercent: number;
   seed: number;
   canvasAreaCm2: number;
+  paletteMode?: PaletteMode;
+  fixedShadePool?: FixedShadePool;
 }
 
 export interface PbnWorkerResponse {
@@ -132,6 +155,7 @@ export interface PbnWorkerResponse {
   pathCount: number;
   regionCount: number;
   elapsedMs: number;
+  paletteMatch?: PaletteMatchSummary;
 }
 
 export interface PbnPreviewOutput {
@@ -149,6 +173,7 @@ export interface PbnPreviewOutput {
   pathCount: number;
   regionCount: number;
   elapsedMs: number;
+  paletteMatch?: PaletteMatchSummary;
 }
 
 export interface SavedPreviewRecord {

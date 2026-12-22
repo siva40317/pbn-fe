@@ -343,7 +343,9 @@ export class PbnEngineService implements OnDestroy {
       showColourBorders: settings.showColourBorders,
       outlineTintPercent: settings.outlineTintPercent,
       seed: settings.seed,
-      canvasAreaCm2: settings.widthCm * settings.heightCm
+      canvasAreaCm2: settings.widthCm * settings.heightCm,
+      paletteMode: settings.paletteMode ?? 'dynamic',
+      fixedShadePool: settings.fixedShadePool ?? 72
     };
 
     const worker = this.ensureWorker();
@@ -418,7 +420,8 @@ export class PbnEngineService implements OnDestroy {
       labels: res.labels,
       pathCount: res.pathCount,
       regionCount: res.regionCount,
-      elapsedMs: res.elapsedMs
+      elapsedMs: res.elapsedMs,
+      paletteMatch: res.paletteMatch
     };
   }
 
