@@ -30,26 +30,21 @@
 .brand-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
-.brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--surface-dark);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 5px;
-  gap: 3px;
+.brand-logo-desk {
+  display: block;
+  height: 36px;
+  width: auto;
+  object-fit: contain;
 }
 
-.brand-mark .dot { border-radius: 50%; }
-.brand-mark .d1 { background: #E79B74; }
-.brand-mark .d2 { background: #F2CC82; }
-.brand-mark .d3 { background: #8CBCA7; }
-.brand-mark .d4 { background: #F6F5F0; }
+.brand-logo-mob,
+.brand-wordmark-mob {
+  display: none;
+}
 
 .brand-wordmark {
   display: inline-block;
@@ -1155,8 +1150,9 @@
     gap: 8px;
   }
 
-  .brand-mark { width: 26px; height: 26px; border-radius: 7px; padding: 4px; }
-  .brand-wordmark { font-size: 15.5px; }
+  .brand-logo-desk { display: none; }
+  .brand-logo-mob { display: block; height: 28px; width: 28px; object-fit: contain; }
+  .brand-wordmark-mob { display: inline-block; font-size: 15.5px; }
   .brand-divider, .headline-group, .stepper { display: none; }
 
   .workspace {

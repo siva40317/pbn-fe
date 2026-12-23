@@ -1537,21 +1537,15 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
   const thinSw = Math.max(0.7, base / 1100).toFixed(2);
   const frameSw = Math.max(1.2, base / 620).toFixed(2);
 
-  // Logo mark sizing centered in minimalist bottom footer
+  // Minimalist bottom footer geometry (logo + unique ID only)
   const divY = pad + ah + Math.round(footerH * 0.16);
-  const logoSize = Math.max(18, Math.round(footerH * 0.48));
-  const fy = divY + Math.round((totalH - outerInset - divY - logoSize) * 0.5);
-  const logoR = (logoSize * 0.27).toFixed(1);
-  const dotR = (logoSize * 0.145).toFixed(1);
-  const d1 = (logoSize * 0.34).toFixed(1);
-  const d2 = (logoSize * 0.66).toFixed(1);
-
+  const footerBandH = Math.max(20, totalH - outerInset - divY);
   const titleFs = Math.max(11, Math.round(footerH * 0.31));
   const idFs = Math.max(9.5, Math.round(footerH * 0.23));
-  const midY = fy + Math.round(logoSize * 0.52);
+  const midY = divY + Math.round(footerBandH * 0.5);
 
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" shape-rendering="geometricPrecision">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" shape-rendering="geometricPrecision">`,
     `<rect width="${totalW}" height="${totalH}" fill="#F6F5F0"/>`,
 
     // Outer printable cut / border outline frame
@@ -1587,21 +1581,21 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     `<line x1="${pad}" y1="${divY}" x2="${pad + aw}" y2="${divY}" stroke="#E2E0D6" stroke-width="${thinSw}"/>`
   );
 
-  // Varnajaalam brand logo (embedded data URI) + unique ID only
+  // Varnajaalam brand logo (embedded data URI with xlink:href for Illustrator/CorelDRAW) + unique ID only
   if (logoDataUrl) {
-    const availFooterH = Math.max(20, totalH - outerInset - divY - Math.round(footerH * 0.14));
+    const availFooterH = Math.max(20, footerBandH - Math.round(footerH * 0.14));
     const aspect = Math.max(0.5, Math.min(8, logoAspectRatio ?? 3.2));
     const maxW = Math.round(aw * (logoIncludesWordmark ? 0.56 : 0.16));
-    let logoH = Math.min(availFooterH, Math.round(footerH * (logoIncludesWordmark ? 0.68 : 0.56)));
+    let logoH = Math.min(availFooterH, Math.round(footerH * (logoIncludesWordmark ? 0.72 : 0.58)));
     let logoW = Math.round(logoH * aspect);
     if (logoW > maxW) {
       logoW = maxW;
       logoH = Math.max(14, Math.round(logoW / aspect));
     }
-    const ly = divY + Math.round((totalH - outerInset - divY - logoH) * 0.5);
+    const ly = divY + Math.round((footerBandH - logoH) * 0.5);
     const safeHref = escapeXml(logoDataUrl);
     parts.push(
-      `<image x="${pad}" y="${ly}" width="${logoW}" height="${logoH}" href="${safeHref}" preserveAspectRatio="xMinYMid meet"/>`
+      `<image x="${pad}" y="${ly}" width="${logoW}" height="${logoH}" href="${safeHref}" xlink:href="${safeHref}" preserveAspectRatio="xMinYMid meet"/>`
     );
     if (!logoIncludesWordmark) {
       const tx = pad + logoW + Math.round(logoH * 0.32);
@@ -1610,18 +1604,9 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
       );
     }
   } else {
+    // Text-only fallback (old 4-dot geometric mark permanently removed)
     parts.push(
-      `<g transform="translate(${pad}, ${fy})">`,
-      `<rect width="${logoSize}" height="${logoSize}" rx="${logoR}" fill="#1E5643"/>`,
-      `<circle cx="${d1}" cy="${d1}" r="${dotR}" fill="#E79B74"/>`,
-      `<circle cx="${d2}" cy="${d1}" r="${dotR}" fill="#F2CC82"/>`,
-      `<circle cx="${d1}" cy="${d2}" r="${dotR}" fill="#8CBCA7"/>`,
-      `<circle cx="${d2}" cy="${d2}" r="${dotR}" fill="#F6F5F0"/>`,
-      `</g>`
-    );
-    const tx = pad + logoSize + Math.round(logoSize * 0.38);
-    parts.push(
-      `<text x="${tx}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
+      `<text x="${pad}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
     );
   }
 
@@ -1631,4 +1616,45 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
 
   parts.push(`</svg>`);
   return parts.join('');
+}
+
+/** True if a saved framed SVG still contains the legacy 4-dot mark, old header text, or lacks an embedded logo image. */
+export function hasLegacyLogoMarkup(svg: string): boolean {
+  return (
+    svg.includes('#E79B74') ||
+    svg.includes('#F2CC82') ||
+    svg.includes('#8CBCA7') ||
+    svg.includes('CANVAS PRINT GUIDE') ||
+    !svg.includes('href="data:image/')
+  );
+}
+
+/** Extracts the clipped inner artwork SVG from any previously saved framed print SVG (for lossless re-branding). */
+export function extractInnerArtworkFromFramedSvg(
+  framedSvg: string
+): { innerSvg: string; artWidth: number; artHeight: number } | null {
+  const clipMatch = framedSvg.match(
+    /<clipPath id="vj-art-clip"><rect x="0" y="0" width="(\d+)" height="(\d+)"\/><\/clipPath>/i
+  );
+  if (!clipMatch) return null;
+  const artWidth = Number(clipMatch[1]);
+  const artHeight = Number(clipMatch[2]);
+  if (!Number.isFinite(artWidth) || !Number.isFinite(artHeight)) return null;
+
+  const clipAttr = 'clip-path="url(#vj-art-clip)">';
+  const startIdx = framedSvg.indexOf(clipAttr);
+  if (startIdx === -1) return null;
+  const bodyStart = startIdx + clipAttr.length;
+
+  const frameRe = new RegExp(
+    `</g><rect x="\d+" y="\d+" width="${artWidth}" height="${artHeight}" fill="none" stroke="#1B2420"`,
+    'i'
+  );
+  const tailSlice = framedSvg.slice(bodyStart);
+  const endMatch = frameRe.exec(tailSlice);
+  if (!endMatch) return null;
+
+  const innerBody = tailSlice.slice(0, endMatch.index);
+  const innerSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${artWidth} ${artHeight}" width="${artWidth}" height="${artHeight}" shape-rendering="geometricPrecision">${innerBody}</svg>`;
+  return { innerSvg, artWidth, artHeight };
 }

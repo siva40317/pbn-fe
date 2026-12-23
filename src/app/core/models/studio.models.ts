@@ -53,6 +53,12 @@ export interface CanvasPreset {
   label?: string;
   widthCm: number;
   heightCm: number;
+  innerWidthCm?: number;
+  innerHeightCm?: number;
+  piecesPerSheet?: number;
+  sheetGrid?: string;
+  sheetBufferLabel?: string;
+  sheetUsedPct?: number;
   popular?: boolean;
   pathLimit: number;
   defaultEnabled?: boolean;

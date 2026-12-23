@@ -2,7 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/services/auth.service';
+import { PbnEngineService } from '../../core/services/pbn-engine.service';
 import { CANVAS_PRESETS, StudioStoreService } from '../../core/services/studio-store.service';
 import { ToastService } from '../../core/services/toast.service';
 import type {
@@ -28,6 +30,7 @@ type AdminTab = 'previews' | 'orders' | 'requests' | 'resellers' | 'pricing' | '
 export class AdminComponent {
   readonly store = inject(StudioStoreService);
   readonly auth = inject(AuthService);
+  private readonly engine = inject(PbnEngineService);
   private readonly toast = inject(ToastService);
 
   readonly activeTab = signal<AdminTab>('previews');
@@ -129,9 +132,14 @@ export class AdminComponent {
     return preview.palette.reduce((s, p) => s + p.estimatedPots, 0);
   }
 
-  downloadSvg(preview: SavedPreviewRecord, forcePlain = false): void {
+  async downloadSvg(preview: SavedPreviewRecord, forcePlain = false): Promise<void> {
     const usePlain = forcePlain && Boolean(preview.plainFramedSvgString);
-    const content = usePlain ? (preview.plainFramedSvgString ?? preview.svgString) : preview.svgString;
+    const rawContent = usePlain ? (preview.plainFramedSvgString ?? preview.svgString) : preview.svgString;
+    const content = await this.engine.rebrandFramedSvg(
+      rawContent,
+      preview.refCode,
+      environment.brandName
+    );
     const tag = usePlain
       ? 'classic-bw'
       : preview.tintedCanvas === false
@@ -144,12 +152,20 @@ export class AdminComponent {
     a.download = `${preview.refCode}-${preview.widthCm}x${preview.heightCm}cm-${tag}-framed.svg`;
     a.click();
     URL.revokeObjectURL(url);
-    this.toast.show('Framed print-ready SVG (with border & logo) downloaded.');
+    this.toast.show('Framed print-ready SVG (with latest logo) downloaded.');
   }
 
-  downloadColourJpeg(preview: SavedPreviewRecord): void {
+  async downloadColourJpeg(preview: SavedPreviewRecord): Promise<void> {
+    const href = await this.engine.rebrandColourJpeg(
+      preview.colourThumbUrl,
+      preview.widthCm,
+      preview.heightCm,
+      preview.refCode,
+      environment.brandName,
+      preview.svgString
+    );
     const a = document.createElement('a');
-    a.href = preview.colourThumbUrl;
+    a.href = href;
     a.download = `${preview.refCode}-production-colour.jpg`;
     a.click();
   }

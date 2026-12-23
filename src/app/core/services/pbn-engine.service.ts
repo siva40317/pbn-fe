@@ -1,6 +1,8 @@
 import { Injectable, OnDestroy } from '@angular/core';
 import {
   buildFramedPrintSvg,
+  extractInnerArtworkFromFramedSvg,
+  hasLegacyLogoMarkup,
   processPbnImage,
   updateTintedSvgOpacity
 } from '../pbn/pbn-core';
@@ -32,28 +34,80 @@ export class PbnEngineService implements OnDestroy {
     }
   }
 
-  /** Loads and caches the brand logo once for crisp JPEG & offline-safe framed SVG exports. */
+  private blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  /** Loads and caches the brand logo once (lossless fetch + data URI) for crisp JPEG & offline SVG exports. */
   ensureLogoAsset(): Promise<{ img: HTMLImageElement; dataUrl: string; aspect: number; includesWordmark: boolean } | null> {
     if (this.cachedLogo) return Promise.resolve(this.cachedLogo);
     if (this.logoLoadPromise) return this.logoLoadPromise;
     if (typeof document === 'undefined' || typeof Image === 'undefined') {
       return Promise.resolve(null);
     }
-    const candidates: Array<{ url: string; includesWordmark: boolean }> = [
+    const candidates: Array<{ url: string; includesWordmark: boolean; isSvg?: boolean }> = [
       { url: 'logo-side.png', includesWordmark: true },
-      { url: 'varnajaalam_horizontal.svg', includesWordmark: true },
+      { url: 'varnajaalam_horizontal.svg', includesWordmark: true, isSvg: true },
       { url: 'logo-image.png', includesWordmark: false },
-      { url: 'varnajaalam_emblem.svg', includesWordmark: false }
+      { url: 'varnajaalam_emblem.svg', includesWordmark: false, isSvg: true }
     ];
     this.logoLoadPromise = (async () => {
       for (const cand of candidates) {
+        const resolvedUrl = new URL(cand.url, document.baseURI).toString();
         try {
-          const img = await this.loadImage(cand.url);
-          const nw = img.naturalWidth || img.width || 300;
-          const nh = img.naturalHeight || img.height || 100;
-          const aspect = nw / Math.max(1, nh);
-          const maxW = 480;
-          const outW = Math.min(nw, maxW);
+          if (typeof fetch !== 'undefined') {
+            const resp = await fetch(resolvedUrl, { cache: 'no-cache' });
+            if (resp.ok) {
+              const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+              if (!contentType.includes('text/html')) {
+                const blob = await resp.blob();
+                const isSvgBlob = Boolean(cand.isSvg) || blob.type.includes('svg');
+                const rawDataUrl = await this.blobToDataUrl(blob);
+                const img = await this.loadImage(rawDataUrl);
+                const nw = img.naturalWidth || img.width || 0;
+                const nh = img.naturalHeight || img.height || 0;
+                if (nw > 0 && nh > 0) {
+                  const aspect = nw / nh;
+                  let dataUrl = rawDataUrl;
+                  if (isSvgBlob) {
+                    try {
+                      const outW = Math.min(Math.max(nw, 640), 960);
+                      const outH = Math.max(1, Math.round(outW / aspect));
+                      const c = document.createElement('canvas');
+                      c.width = outW;
+                      c.height = outH;
+                      const ctx = c.getContext('2d');
+                      if (ctx) {
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
+                        ctx.drawImage(img, 0, 0, outW, outH);
+                        dataUrl = c.toDataURL('image/png');
+                      }
+                    } catch {
+                      // Keep raw SVG data URI if canvas rasterization is blocked
+                    }
+                  }
+                  this.cachedLogo = { img, dataUrl, aspect, includesWordmark: cand.includesWordmark };
+                  return this.cachedLogo;
+                }
+              }
+            }
+          }
+        } catch {
+          // Fall back to direct Image load below
+        }
+        try {
+          const img = await this.loadImage(resolvedUrl);
+          const nw = img.naturalWidth || img.width || 0;
+          const nh = img.naturalHeight || img.height || 0;
+          if (nw <= 0 || nh <= 0) continue;
+          const aspect = nw / nh;
+          const outW = Math.min(nw, 960);
           const outH = Math.max(1, Math.round(outW / aspect));
           const c = document.createElement('canvas');
           c.width = outW;
@@ -70,6 +124,8 @@ export class PbnEngineService implements OnDestroy {
           // Try next logo candidate
         }
       }
+      // Do not permanently cache null so subsequent exports can retry
+      this.logoLoadPromise = null;
       return null;
     })();
     return this.logoLoadPromise;
@@ -519,6 +575,94 @@ export class PbnEngineService implements OnDestroy {
     });
   }
 
+  /** Async wrapper that guarantees the latest brand logo is loaded before framing an SVG. */
+  async buildFramedSvgAsync(params: Parameters<PbnEngineService['buildFramedSvg']>[0]): Promise<string> {
+    await this.ensureLogoAsset();
+    return this.buildFramedSvg(params);
+  }
+
+  /** Upgrades any legacy saved framed SVG (containing the old 4-dot mark or old footer) to the new brand logo. */
+  async rebrandFramedSvg(svgString: string, refCode: string, brandName: string): Promise<string> {
+    if (!hasLegacyLogoMarkup(svgString)) {
+      return svgString;
+    }
+    const logo = await this.ensureLogoAsset();
+    const extracted = extractInnerArtworkFromFramedSvg(svgString);
+    if (extracted) {
+      return buildFramedPrintSvg({
+        innerSvg: extracted.innerSvg,
+        artWidth: extracted.artWidth,
+        artHeight: extracted.artHeight,
+        brandName,
+        refCode,
+        logoDataUrl: logo?.dataUrl,
+        logoAspectRatio: logo?.aspect,
+        logoIncludesWordmark: logo?.includesWordmark
+      });
+    }
+    return svgString;
+  }
+
+  /**
+   * Re-stamps a saved production colour JPEG with the latest Varnajaalam logo & minimalist footer
+   * when downloading legacy previews saved in localStorage before the logo update.
+   */
+  async rebrandColourJpeg(
+    dataUrl: string,
+    widthCm: number,
+    heightCm: number,
+    refCode: string,
+    brandName: string,
+    svgHint?: string
+  ): Promise<string> {
+    if (svgHint && !hasLegacyLogoMarkup(svgHint)) {
+      return dataUrl;
+    }
+    const logo = await this.ensureLogoAsset();
+    try {
+      const srcImg = await this.loadImage(dataUrl);
+      const nw = srcImg.naturalWidth || srcImg.width;
+      const nh = srcImg.naturalHeight || srcImg.height;
+      const pad = 74;
+      const innerW = nw - pad * 2;
+      if (nw !== 1500 || innerW < 100 || nh < 320) {
+        return dataUrl;
+      }
+      const expectedImgH = Math.round((heightCm / Math.max(1, widthCm)) * innerW);
+      const footerTotal = nh - expectedImgH;
+      // Legacy JPEG footerH=152 (total overhead ~300px) vs minimalist footerH=118 (~266px)
+      const isLegacyFooter = footerTotal >= 283;
+      const imgH = isLegacyFooter ? nh - pad * 2 - 152 : nh - pad * 2 - 118;
+      if (imgH < 80) {
+        return dataUrl;
+      }
+
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = innerW;
+      cropCanvas.height = imgH;
+      const cropCtx = cropCanvas.getContext('2d');
+      if (!cropCtx) return dataUrl;
+      cropCtx.imageSmoothingEnabled = true;
+      cropCtx.imageSmoothingQuality = 'high';
+      cropCtx.drawImage(srcImg, pad, pad, innerW, imgH, 0, 0, innerW, imgH);
+      const cleanArtDataUrl = cropCanvas.toDataURL('image/png');
+      const wrappedInnerSvg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${innerW} ${imgH}" width="${innerW}" height="${imgH}"><image width="${innerW}" height="${imgH}" href="${cleanArtDataUrl}" xlink:href="${cleanArtDataUrl}"/></svg>`;
+
+      if (!logo) {
+        return dataUrl;
+      }
+      return await this.buildBrandedPreviewJpeg({
+        innerSvgString: wrappedInnerSvg,
+        srcWidth: innerW,
+        srcHeight: imgH,
+        brandName,
+        refCode
+      });
+    } catch {
+      return dataUrl;
+    }
+  }
+
   /** Rasterizes an SVG string into a crisp data URL (for thumbnails & framed downloads). */
   async rasterizeSvg(
     svgString: string,
@@ -553,7 +697,7 @@ export class PbnEngineService implements OnDestroy {
 
   /**
    * Builds a crisp branded JPEG output file with double border outline frame,
-   * corner crop marks, geometric 4-dot Varnajaalam logo, brand name, and unique ID.
+   * corner crop marks, Varnajaalam logo, brand name, and unique ID.
    * Supports both full Colour preview and Tinted/Classic B&W numbered PBN outline preview.
    */
   async buildBrandedPreviewJpeg(params: {

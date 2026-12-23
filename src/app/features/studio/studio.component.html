@@ -3,11 +3,9 @@
   <header class="studio-header">
     <div class="header-left">
       <a class="brand-chip" routerLink="/" [title]="brandName">
-        <span class="brand-mark" aria-hidden="true">
-          <span class="dot d1"></span><span class="dot d2"></span>
-          <span class="dot d3"></span><span class="dot d4"></span>
-        </span>
-        <span class="brand-wordmark">{{ brandName }}</span>
+        <img class="brand-logo-desk" src="logo-side.png" [alt]="brandName" />
+        <img class="brand-logo-mob" src="varnajaalam_emblem.svg" [alt]="brandName" />
+        <span class="brand-wordmark brand-wordmark-mob">{{ brandName }}</span>
       </a>
       <span class="brand-divider" aria-hidden="true"></span>
       <div class="headline-group">

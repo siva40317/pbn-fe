@@ -870,9 +870,9 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     const s = this.settings();
     await this.engine.ensureLogoAsset();
 
-    // Build framed print-ready SVG (with double border outline frame, crop marks & brand logo)
+    // Build framed print-ready SVG (awaits brand logo so old placeholder can never appear)
     const activeInnerSvg = s.tintedCanvas ? out.tintedSvgString : out.plainSvgString;
-    const framedPrintSvg = this.engine.buildFramedSvg({
+    const framedPrintSvg = await this.engine.buildFramedSvgAsync({
       innerSvg: activeInnerSvg,
       artWidth: out.width,
       artHeight: out.height,
@@ -888,7 +888,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     const plainFramedSvg = s.tintedCanvas
-      ? this.engine.buildFramedSvg({
+      ? await this.engine.buildFramedSvgAsync({
           innerSvg: out.plainSvgString,
           artWidth: out.width,
           artHeight: out.height,
