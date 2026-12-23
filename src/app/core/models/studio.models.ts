@@ -50,10 +50,12 @@ export interface UserSession {
 
 export interface CanvasPreset {
   id: string;
+  label?: string;
   widthCm: number;
   heightCm: number;
   popular?: boolean;
   pathLimit: number;
+  defaultEnabled?: boolean;
 }
 
 export interface PricingRow {

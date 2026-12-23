@@ -1490,20 +1490,23 @@ export interface FramedSvgOptions {
   artHeight: number;
   brandName: string;
   refCode: string;
-  customerName: string;
-  widthCm: number;
-  heightCm: number;
-  colours: number;
-  pathCount: number;
-  modeLabel: string;
+  logoDataUrl?: string;
+  logoAspectRatio?: number;
+  logoIncludesWordmark?: boolean;
+  customerName?: string;
+  widthCm?: number;
+  heightCm?: number;
+  colours?: number;
+  pathCount?: number;
+  modeLabel?: string;
   includeTintDisclaimer?: boolean;
   watermarkText?: string;
 }
 
 /**
  * Wraps any inner vector PBN SVG with a print-ready double border outline frame,
- * corner alignment/crop ticks, geometric 4-dot Varnajaalam brand logo,
- * and kit specifications footer. Shared between browser exports and Node.js Cloud Functions.
+ * corner alignment/crop ticks, embedded Varnajaalam brand logo, brand name,
+ * and unique order-frame ID (e.g. 000001-4050). Shared between browser and Node.js Cloud Functions.
  */
 export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
   const {
@@ -1512,19 +1515,14 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     artHeight: ah,
     brandName,
     refCode,
-    customerName,
-    widthCm,
-    heightCm,
-    colours,
-    pathCount,
-    modeLabel,
-    includeTintDisclaimer,
-    watermarkText
+    logoDataUrl,
+    logoAspectRatio,
+    logoIncludesWordmark
   } = opts;
 
   const base = Math.max(aw, ah);
   const pad = Math.round(base * 0.055);
-  const footerH = Math.round(base * 0.095);
+  const footerH = Math.round(base * 0.085);
   const totalW = aw + pad * 2;
   const totalH = ah + pad * 2 + footerH;
 
@@ -1539,18 +1537,18 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
   const thinSw = Math.max(0.7, base / 1100).toFixed(2);
   const frameSw = Math.max(1.2, base / 620).toFixed(2);
 
-  // Logo mark sizing in bottom footer
-  const fy = pad + ah + Math.round(footerH * 0.32);
-  const logoSize = Math.max(18, Math.round(footerH * 0.46));
+  // Logo mark sizing centered in minimalist bottom footer
+  const divY = pad + ah + Math.round(footerH * 0.16);
+  const logoSize = Math.max(18, Math.round(footerH * 0.48));
+  const fy = divY + Math.round((totalH - outerInset - divY - logoSize) * 0.5);
   const logoR = (logoSize * 0.27).toFixed(1);
   const dotR = (logoSize * 0.145).toFixed(1);
   const d1 = (logoSize * 0.34).toFixed(1);
   const d2 = (logoSize * 0.66).toFixed(1);
 
-  const titleFs = Math.max(11, Math.round(footerH * 0.27));
-  const subFs = Math.max(7.5, Math.round(footerH * 0.145));
-  const metaFs = Math.max(8, Math.round(footerH * 0.16));
-  const who = customerName.trim() ? `${escapeXml(customerName.trim())} · ` : '';
+  const titleFs = Math.max(11, Math.round(footerH * 0.31));
+  const idFs = Math.max(9.5, Math.round(footerH * 0.23));
+  const midY = fy + Math.round(logoSize * 0.52);
 
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" shape-rendering="geometricPrecision">`,
@@ -1584,57 +1582,52 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     `</g>`
   ];
 
-  // Top-edge tiny studio crop title
-  const topFs = Math.max(6.5, Math.round(pad * 0.21));
-  parts.push(
-    `<text x="${pad}" y="${Math.round(pad * 0.7)}" fill="#76827C" font-family="system-ui, Arial, sans-serif" font-size="${topFs}" font-weight="600" letter-spacing="0.8">CANVAS PRINT GUIDE · ${widthCm} × ${heightCm} CM</text>`,
-    `<text x="${pad + aw}" y="${Math.round(pad * 0.7)}" text-anchor="end" fill="#76827C" font-family="monospace" font-size="${topFs}">${escapeXml(refCode)}</text>`
-  );
-
-  // Optional watermark for customer preview sheet
-  if (watermarkText) {
-    const wmFs = Math.max(12, Math.round(aw * 0.036));
-    parts.push(
-      `<text x="${pad + aw - Math.round(pad * 0.4)}" y="${pad + ah - Math.round(pad * 0.35)}" text-anchor="end" fill="rgba(27,36,32,0.28)" font-family="system-ui, Arial, sans-serif" font-size="${wmFs}" font-weight="700" letter-spacing="1.2">${escapeXml(watermarkText)}</text>`
-    );
-  }
-
   // Footer divider line
-  const divY = pad + ah + Math.round(footerH * 0.16);
   parts.push(
     `<line x1="${pad}" y1="${divY}" x2="${pad + aw}" y2="${divY}" stroke="#E2E0D6" stroke-width="${thinSw}"/>`
   );
 
-  // Varnajaalam 4-dot geometric brand logo mark
-  parts.push(
-    `<g transform="translate(${pad}, ${fy})">`,
-    `<rect width="${logoSize}" height="${logoSize}" rx="${logoR}" fill="#1E5643"/>`,
-    `<circle cx="${d1}" cy="${d1}" r="${dotR}" fill="#E79B74"/>`,
-    `<circle cx="${d2}" cy="${d1}" r="${dotR}" fill="#F2CC82"/>`,
-    `<circle cx="${d1}" cy="${d2}" r="${dotR}" fill="#8CBCA7"/>`,
-    `<circle cx="${d2}" cy="${d2}" r="${dotR}" fill="#F6F5F0"/>`,
-    `</g>`
-  );
-
-  // Wordmark + tagline
-  const tx = pad + logoSize + Math.round(logoSize * 0.38);
-  parts.push(
-    `<text x="${tx}" y="${fy + Math.round(logoSize * 0.44)}" fill="#1B2420" font-family="Georgia, serif" font-size="${titleFs}" font-weight="600">${escapeXml(brandName)}</text>`,
-    `<text x="${tx}" y="${fy + Math.round(logoSize * 0.84)}" fill="#5E6A64" font-family="system-ui, Arial, sans-serif" font-size="${subFs}">${who}Custom Paint by Numbers · ${escapeXml(modeLabel)}</text>`
-  );
-
-  // Right-aligned spec summary
-  parts.push(
-    `<text x="${pad + aw}" y="${fy + Math.round(logoSize * 0.42)}" text-anchor="end" fill="#1E5643" font-family="system-ui, Arial, sans-serif" font-size="${metaFs}" font-weight="700">${widthCm} × ${heightCm} cm · ${colours} colours</text>`,
-    `<text x="${pad + aw}" y="${fy + Math.round(logoSize * 0.84)}" text-anchor="end" fill="#76827C" font-family="system-ui, Arial, sans-serif" font-size="${subFs}">Ref ${escapeXml(refCode)} · ${pathCount.toLocaleString('en-IN')} paths</text>`
-  );
-
-  if (includeTintDisclaimer) {
-    const discFs = Math.max(6, Math.round(footerH * 0.115));
+  // Varnajaalam brand logo (embedded data URI) + unique ID only
+  if (logoDataUrl) {
+    const availFooterH = Math.max(20, totalH - outerInset - divY - Math.round(footerH * 0.14));
+    const aspect = Math.max(0.5, Math.min(8, logoAspectRatio ?? 3.2));
+    const maxW = Math.round(aw * (logoIncludesWordmark ? 0.56 : 0.16));
+    let logoH = Math.min(availFooterH, Math.round(footerH * (logoIncludesWordmark ? 0.68 : 0.56)));
+    let logoW = Math.round(logoH * aspect);
+    if (logoW > maxW) {
+      logoW = maxW;
+      logoH = Math.max(14, Math.round(logoW / aspect));
+    }
+    const ly = divY + Math.round((totalH - outerInset - divY - logoH) * 0.5);
+    const safeHref = escapeXml(logoDataUrl);
     parts.push(
-      `<text x="${totalW / 2}" y="${totalH - outerInset - Math.round(pad * 0.16)}" text-anchor="middle" fill="#76827C" font-family="system-ui, Arial, sans-serif" font-size="${discFs}">Note: Light canvas tints are visual guide cues and may vary slightly from dried acrylic paint shades — always match pots by number.</text>`
+      `<image x="${pad}" y="${ly}" width="${logoW}" height="${logoH}" href="${safeHref}" preserveAspectRatio="xMinYMid meet"/>`
+    );
+    if (!logoIncludesWordmark) {
+      const tx = pad + logoW + Math.round(logoH * 0.32);
+      parts.push(
+        `<text x="${tx}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
+      );
+    }
+  } else {
+    parts.push(
+      `<g transform="translate(${pad}, ${fy})">`,
+      `<rect width="${logoSize}" height="${logoSize}" rx="${logoR}" fill="#1E5643"/>`,
+      `<circle cx="${d1}" cy="${d1}" r="${dotR}" fill="#E79B74"/>`,
+      `<circle cx="${d2}" cy="${d1}" r="${dotR}" fill="#F2CC82"/>`,
+      `<circle cx="${d1}" cy="${d2}" r="${dotR}" fill="#8CBCA7"/>`,
+      `<circle cx="${d2}" cy="${d2}" r="${dotR}" fill="#F6F5F0"/>`,
+      `</g>`
+    );
+    const tx = pad + logoSize + Math.round(logoSize * 0.38);
+    parts.push(
+      `<text x="${tx}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
     );
   }
+
+  parts.push(
+    `<text x="${pad + aw}" y="${midY}" text-anchor="end" dominant-baseline="central" fill="#1E5643" font-family="ui-monospace, Menlo, monospace" font-size="${idFs}" font-weight="700" letter-spacing="0.6">${escapeXml(refCode)}</text>`
+  );
 
   parts.push(`</svg>`);
   return parts.join('');

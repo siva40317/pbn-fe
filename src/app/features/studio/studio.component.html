@@ -174,18 +174,21 @@
                 <button
                   type="button"
                   [class.selected]="settings().orientation === 'portrait'"
+                  [disabled]="!hasRectPresets()"
                   (click)="setOrientation('portrait')">
                   ▯ Portrait
                 </button>
                 <button
                   type="button"
                   [class.selected]="settings().orientation === 'landscape'"
+                  [disabled]="!hasRectPresets()"
                   (click)="setOrientation('landscape')">
                   ▭ Land.
                 </button>
                 <button
                   type="button"
                   [class.selected]="settings().orientation === 'square'"
+                  [disabled]="!hasSquarePresets()"
                   (click)="setOrientation('square')">
                   □ Square
                 </button>
@@ -201,7 +204,7 @@
                 (ngModelChange)="onCanvasSelectChange($event)">
                 @for (preset of visiblePresets(); track preset.id) {
                   <option [value]="preset.key">
-                    {{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
                   </option>
                 }
               </select>
@@ -976,9 +979,9 @@
               }
             </div>
             <div class="orient-seg">
-              <button type="button" [class.selected]="settings().orientation === 'portrait'" (click)="setOrientation('portrait')">▯ Portrait</button>
-              <button type="button" [class.selected]="settings().orientation === 'landscape'" (click)="setOrientation('landscape')">▭ Landscape</button>
-              <button type="button" [class.selected]="settings().orientation === 'square'" (click)="setOrientation('square')">□ Square</button>
+              <button type="button" [class.selected]="settings().orientation === 'portrait'" [disabled]="!hasRectPresets()" (click)="setOrientation('portrait')">▯ Portrait</button>
+              <button type="button" [class.selected]="settings().orientation === 'landscape'" [disabled]="!hasRectPresets()" (click)="setOrientation('landscape')">▭ Landscape</button>
+              <button type="button" [class.selected]="settings().orientation === 'square'" [disabled]="!hasSquarePresets()" (click)="setOrientation('square')">□ Square</button>
             </div>
             <div class="m-row">
               <select
@@ -988,7 +991,7 @@
                 (ngModelChange)="onCanvasSelectChange($event)">
                 @for (preset of visiblePresets(); track preset.id) {
                   <option [value]="preset.key">
-                    {{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
                   </option>
                 }
               </select>

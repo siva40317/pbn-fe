@@ -98,8 +98,8 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     paletteMode: 'dynamic',
     fixedShadePool: 72,
     orientation: 'portrait',
-    widthCm: 40,
-    heightCm: 50,
+    widthCm: 21,
+    heightCm: 30,
     difficulty: 'medium',
     quality: 'high',
     fitMode: 'cover',
@@ -122,7 +122,11 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Preview output & UX states
   readonly preview = signal<PbnPreviewOutput | null>(null);
-  readonly currentRefCode = signal<string>(this.makeRefCode());
+  readonly currentOrderSeq = signal<number>(this.store.nextOrderSeq());
+  readonly currentRefCode = computed<string>(() => {
+    const s = this.settings();
+    return this.store.formatOutputId(this.currentOrderSeq(), s.widthCm, s.heightCm);
+  });
   readonly hasUnappliedChanges = signal<boolean>(false);
   readonly isProcessing = signal<boolean>(false);
   readonly viewMode = signal<ViewMode>('preview');
@@ -173,13 +177,25 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   // Filtered canvas presets for current orientation
   readonly visiblePresets = computed<Array<CanvasPreset & { dispW: number; dispH: number; key: string }>>(() => {
     const orient = this.settings().orientation;
+    const enabled = this.store.enabledCanvasIds();
     return this.allPresets
+      .filter((p) => enabled.includes(p.id))
       .filter((p) => (orient === 'square' ? p.widthCm === p.heightCm : p.widthCm !== p.heightCm))
       .map((p) => {
         const dispW = orient === 'landscape' ? Math.max(p.widthCm, p.heightCm) : Math.min(p.widthCm, p.heightCm);
         const dispH = orient === 'landscape' ? Math.min(p.widthCm, p.heightCm) : Math.max(p.widthCm, p.heightCm);
         return { ...p, dispW, dispH, key: `${dispW}x${dispH}` };
       });
+  });
+
+  readonly hasRectPresets = computed<boolean>(() => {
+    const enabled = this.store.enabledCanvasIds();
+    return this.allPresets.some((p) => enabled.includes(p.id) && p.widthCm !== p.heightCm);
+  });
+
+  readonly hasSquarePresets = computed<boolean>(() => {
+    const enabled = this.store.enabledCanvasIds();
+    return this.allPresets.some((p) => enabled.includes(p.id) && p.widthCm === p.heightCm);
   });
 
   readonly selectedSizeKey = computed(() => {
@@ -330,8 +346,28 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadedImage = null;
   }
 
-  private makeRefCode(): string {
-    return `PRV-${Math.floor(1000 + Math.random() * 9000)}`;
+  /** Picks the best enabled canvas preset matching the requested orientation. */
+  private pickEnabledCanvas(preferredOrient: Orientation): {
+    orientation: Orientation;
+    widthCm: number;
+    heightCm: number;
+  } {
+    const enabled = this.store.enabledCanvasIds();
+    const pool = this.allPresets.filter((p) => enabled.includes(p.id));
+    const activePool = pool.length > 0 ? pool : [this.allPresets[0]];
+    const matching = activePool.filter((p) =>
+      preferredOrient === 'square' ? p.widthCm === p.heightCm : p.widthCm !== p.heightCm
+    );
+    const chosen = matching[0] ?? activePool[0];
+    if (chosen.widthCm === chosen.heightCm) {
+      return { orientation: 'square', widthCm: chosen.widthCm, heightCm: chosen.heightCm };
+    }
+    const orient: Orientation = preferredOrient === 'landscape' ? 'landscape' : 'portrait';
+    return {
+      orientation: orient,
+      widthCm: orient === 'landscape' ? Math.max(chosen.widthCm, chosen.heightCm) : Math.min(chosen.widthCm, chosen.heightCm),
+      heightCm: orient === 'landscape' ? Math.min(chosen.widthCm, chosen.heightCm) : Math.max(chosen.widthCm, chosen.heightCm)
+    };
   }
 
   openTipsFromHeader(): void {
@@ -479,16 +515,17 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadedImage = img;
     this.detectedTrim.set(null);
     this.activeSourceLabel.set(`${sample.label} (Sample)`);
-    this.currentRefCode.set(this.makeRefCode());
+    this.currentOrderSeq.set(this.store.nextOrderSeq());
+    const picked = this.pickEnabledCanvas(img.width > img.height ? 'landscape' : 'portrait');
     this.settings.update((s) => ({
       ...s,
       panX: 0,
       panY: 0,
       zoom: 100,
       fitMode: 'cover',
-      orientation: img.width > img.height ? 'landscape' : 'portrait',
-      widthCm: img.width > img.height ? 50 : 40,
-      heightCm: img.width > img.height ? 40 : 50
+      orientation: picked.orientation,
+      widthCm: picked.widthCm,
+      heightCm: picked.heightCm
     }));
     this.recomputeStageSize();
     this.refreshOriginalFrame();
@@ -550,7 +587,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
       this.releaseBitmap();
       this.loadedImage = decoded;
       this.activeSourceLabel.set(file.name);
-      this.currentRefCode.set(this.makeRefCode());
+      this.currentOrderSeq.set(this.store.nextOrderSeq());
 
       const trim = this.engine.detectSolidBorders(decoded);
       this.detectedTrim.set(trim.trimmed ? trim : null);
@@ -559,24 +596,15 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
       const effH = trim.trimmed ? trim.sh : decoded.height;
       const ratio = effW / Math.max(1, effH);
 
-      let orient: Orientation = 'portrait';
-      let w = 40;
-      let h = 50;
-      if (ratio > 1.15) {
-        orient = 'landscape';
-        w = 50;
-        h = 40;
-      } else if (ratio >= 0.88 && ratio <= 1.15) {
-        orient = 'square';
-        w = 45;
-        h = 45;
-      }
+      const preferredOrient: Orientation =
+        ratio > 1.15 ? 'landscape' : ratio >= 0.88 && ratio <= 1.15 ? 'square' : 'portrait';
+      const picked = this.pickEnabledCanvas(preferredOrient);
 
       this.settings.update((s) => ({
         ...s,
-        orientation: orient,
-        widthCm: w,
-        heightCm: h,
+        orientation: picked.orientation,
+        widthCm: picked.widthCm,
+        heightCm: picked.heightCm,
         panX: 0,
         panY: 0,
         zoom: 100,
@@ -676,29 +704,24 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   setOrientation(orient: Orientation): void {
     const current = this.settings();
     if (current.orientation === orient) return;
+    const enabled = this.store.enabledCanvasIds();
+    const curMin = Math.min(current.widthCm, current.heightCm);
+    const curMax = Math.max(current.widthCm, current.heightCm);
+    const curId = `${curMin}x${curMax}`;
+    let nextOrient = orient;
     let widthCm = current.widthCm;
     let heightCm = current.heightCm;
-    if (orient === 'square') {
-      widthCm = 45;
-      heightCm = 45;
-    } else if (orient === 'landscape') {
-      if (widthCm === heightCm) {
-        widthCm = 50;
-        heightCm = 40;
-      } else {
-        widthCm = Math.max(current.widthCm, current.heightCm);
-        heightCm = Math.min(current.widthCm, current.heightCm);
-      }
+
+    if (orient !== 'square' && curMin !== curMax && enabled.includes(curId)) {
+      widthCm = orient === 'landscape' ? curMax : curMin;
+      heightCm = orient === 'landscape' ? curMin : curMax;
     } else {
-      if (widthCm === heightCm) {
-        widthCm = 40;
-        heightCm = 50;
-      } else {
-        widthCm = Math.min(current.widthCm, current.heightCm);
-        heightCm = Math.max(current.widthCm, current.heightCm);
-      }
+      const picked = this.pickEnabledCanvas(orient);
+      nextOrient = picked.orientation;
+      widthCm = picked.widthCm;
+      heightCm = picked.heightCm;
     }
-    this.settings.update((s) => ({ ...s, orientation: orient, widthCm, heightCm, panX: 0, panY: 0 }));
+    this.settings.update((s) => ({ ...s, orientation: nextOrient, widthCm, heightCm, panX: 0, panY: 0 }));
     this.recomputeStageSize();
     this.refreshOriginalFrame();
     this.hasUnappliedChanges.set(true);
@@ -845,6 +868,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     const out = this.preview();
     if (!out) return null;
     const s = this.settings();
+    await this.engine.ensureLogoAsset();
 
     // Build framed print-ready SVG (with double border outline frame, crop marks & brand logo)
     const activeInnerSvg = s.tintedCanvas ? out.tintedSvgString : out.plainSvgString;
@@ -1046,16 +1070,13 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const a = document.createElement('a');
     a.href = dataUrl;
-    const safeName = (this.customerName().trim() || 'custom')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-');
     const suffix =
       mode === 'colour'
         ? 'colour-preview'
         : s.tintedCanvas
         ? `pbn-tinted-${s.outlineTintPercent}pct`
         : 'pbn-classic-bw';
-    a.download = `varnajaalam-${safeName}-${this.currentRefCode()}-${suffix}.jpg`;
+    a.download = `varnajaalam-${this.currentRefCode()}-${suffix}.jpg`;
     a.click();
     this.toast.show(
       mode === 'colour'
@@ -1105,6 +1126,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
         customerPhone: this.checkoutPhone() || '9800000000',
         paymentMethod: this.selectedPayment()
       });
+      this.currentOrderSeq.set(this.store.nextOrderSeq());
       this.confirmedOrder.set(order);
       this.checkoutStep.set('confirmed');
       this.isSimulatingPay.set(false);

@@ -15,10 +15,15 @@ import type { SalesPeriod } from '../../core/models/studio.models';
     <div class="partner-shell">
       <header class="partner-header">
         <div class="partner-header-inner">
-          <div>
-            <span class="badge badge-accent">Partner Programme · {{ store.checkoutSettings().commissionPercent }}% Commission</span>
-            <h1>Welcome, {{ auth.session()?.displayName }}</h1>
-            <small>Seller reference: <code>{{ sellerRef() }}</code></small>
+          <div class="portal-brand-group">
+            <a routerLink="/" class="portal-brand-pill" title="Varnajaalam Studio">
+              <img src="logo-side.png" alt="Varnajaalam" />
+            </a>
+            <div>
+              <span class="badge badge-accent">Partner Programme · {{ store.checkoutSettings().commissionPercent }}% Commission</span>
+              <h1>Welcome, {{ auth.session()?.displayName }}</h1>
+              <small>Seller reference: <code>{{ sellerRef() }}</code></small>
+            </div>
           </div>
           <div class="actions">
             <a [routerLink]="['/']" [queryParams]="{ ref: sellerRef() }" class="btn btn-sm btn-primary">Test my referral link ↗</a>
@@ -122,6 +127,12 @@ import type { SalesPeriod } from '../../core/models/studio.models';
     .partner-header-inner {
       max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
+    .portal-brand-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .portal-brand-pill {
+      display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 10px;
+      background: #FCFBF8; border: 1px solid rgba(255, 255, 255, 0.2); flex-shrink: 0;
+    }
+    .portal-brand-pill img { display: block; height: 32px; width: auto; object-fit: contain; }
     .partner-header .btn-ghost { color: #D8E0DC; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .partner-main { max-width: 1080px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }

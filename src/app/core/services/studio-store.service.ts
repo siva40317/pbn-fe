@@ -20,23 +20,32 @@ const STORAGE_KEYS = {
   requests: 'vj_requests_v1',
   checkout: 'vj_checkout_v1',
   referral: 'vj_active_ref_v1',
-  resellerCreds: 'vj_reseller_creds_v1'
+  resellerCreds: 'vj_reseller_creds_v1',
+  enabledSizes: 'vj_enabled_sizes_v1',
+  orderSeq: 'vj_order_seq_v1'
 };
 
 export const COLOUR_TIERS: number[] = [8, 12, 18, 24, 30, 36, 42, 48];
 
 export const CANVAS_PRESETS: CanvasPreset[] = [
-  { id: '32x50', widthCm: 32, heightCm: 50, pathLimit: 2800 },
-  { id: '40x40', widthCm: 40, heightCm: 40, pathLimit: 2800 },
-  { id: '35x46', widthCm: 35, heightCm: 46, pathLimit: 3000 },
-  { id: '37x54', widthCm: 37, heightCm: 54, popular: true, pathLimit: 3500 },
-  { id: '40x50', widthCm: 40, heightCm: 50, popular: true, pathLimit: 3500 },
-  { id: '45x45', widthCm: 45, heightCm: 45, popular: true, pathLimit: 3500 },
-  { id: '45x55', widthCm: 45, heightCm: 55, pathLimit: 4200 },
-  { id: '50x50', widthCm: 50, heightCm: 50, pathLimit: 4200 },
-  { id: '48x60', widthCm: 48, heightCm: 60, pathLimit: 4800 },
-  { id: '54x54', widthCm: 54, heightCm: 54, pathLimit: 4800 }
+  { id: '20x20', label: 'Square', widthCm: 20, heightCm: 20, popular: true, pathLimit: 1800, defaultEnabled: true },
+  { id: '21x30', label: 'A4', widthCm: 21, heightCm: 30, popular: true, pathLimit: 2200, defaultEnabled: true },
+  { id: '30x42', label: 'A3', widthCm: 30, heightCm: 42, popular: true, pathLimit: 2800, defaultEnabled: true },
+  { id: '32x50', widthCm: 32, heightCm: 50, pathLimit: 2800, defaultEnabled: false },
+  { id: '40x40', widthCm: 40, heightCm: 40, pathLimit: 2800, defaultEnabled: false },
+  { id: '35x46', widthCm: 35, heightCm: 46, pathLimit: 3000, defaultEnabled: false },
+  { id: '37x54', widthCm: 37, heightCm: 54, popular: true, pathLimit: 3500, defaultEnabled: false },
+  { id: '40x50', widthCm: 40, heightCm: 50, popular: true, pathLimit: 3500, defaultEnabled: false },
+  { id: '45x45', widthCm: 45, heightCm: 45, popular: true, pathLimit: 3500, defaultEnabled: false },
+  { id: '45x55', widthCm: 45, heightCm: 55, pathLimit: 4200, defaultEnabled: false },
+  { id: '50x50', widthCm: 50, heightCm: 50, pathLimit: 4200, defaultEnabled: false },
+  { id: '48x60', widthCm: 48, heightCm: 60, pathLimit: 4800, defaultEnabled: false },
+  { id: '54x54', widthCm: 54, heightCm: 54, pathLimit: 4800, defaultEnabled: false }
 ];
+
+export const DEFAULT_ENABLED_CANVAS_IDS: string[] = CANVAS_PRESETS.filter(
+  (p) => p.defaultEnabled === true
+).map((p) => p.id);
 
 function daysAgoIso(days: number): string {
   const d = new Date(Date.now() - days * 86400_000);
@@ -46,6 +55,9 @@ function daysAgoIso(days: number): string {
 function buildDefaultPricing(): PricingCatalogue {
   const basePriceInr = 1200;
   const sizeAdj: Record<string, number> = {
+    '20x20': -400,
+    '21x30': -300,
+    '30x42': 0,
     '32x50': 175,
     '40x40': 175,
     '35x46': 225,
@@ -294,7 +306,9 @@ function buildDefaultCheckout(): CheckoutSettings {
  */
 @Injectable({ providedIn: 'root' })
 export class StudioStoreService {
-  readonly pricing = signal<PricingCatalogue>(this.read(STORAGE_KEYS.pricing, buildDefaultPricing()));
+  readonly pricing = signal<PricingCatalogue>(this.loadPricingCatalogue());
+  readonly enabledCanvasIds = signal<string[]>(this.loadEnabledCanvasIds());
+  readonly nextOrderSeq = signal<number>(this.read<number>(STORAGE_KEYS.orderSeq, 1));
   readonly previews = signal<SavedPreviewRecord[]>(this.read(STORAGE_KEYS.previews, []));
   readonly orders = signal<OrderRecord[]>(this.read(STORAGE_KEYS.orders, buildSeedOrders()));
   readonly resellers = signal<ResellerRecord[]>(this.read(STORAGE_KEYS.resellers, buildSeedResellers()));
@@ -321,6 +335,72 @@ export class StudioStoreService {
     } catch {
       // Ignore quota exceeded on very large SVG strings in demo localStorage
     }
+  }
+
+  private loadPricingCatalogue(): PricingCatalogue {
+    const defaults = buildDefaultPricing();
+    const stored = this.read<PricingCatalogue | null>(STORAGE_KEYS.pricing, null);
+    if (!stored) return defaults;
+    const existingKeys = new Set(
+      stored.rows.map((r) => `${Math.min(r.widthCm, r.heightCm)}x${Math.max(r.widthCm, r.heightCm)}-${r.colours}`)
+    );
+    const missing = defaults.rows.filter(
+      (r) => !existingKeys.has(`${Math.min(r.widthCm, r.heightCm)}x${Math.max(r.widthCm, r.heightCm)}-${r.colours}`)
+    );
+    if (missing.length === 0) return stored;
+    return { ...stored, rows: [...missing, ...stored.rows] };
+  }
+
+  private loadEnabledCanvasIds(): string[] {
+    const stored = this.read<string[] | null>(STORAGE_KEYS.enabledSizes, null);
+    if (!stored || !Array.isArray(stored)) return [...DEFAULT_ENABLED_CANVAS_IDS];
+    const validSet = new Set(CANVAS_PRESETS.map((p) => p.id));
+    const clean = stored.filter((id) => validSet.has(id));
+    return clean.length > 0 ? clean : [...DEFAULT_ENABLED_CANVAS_IDS];
+  }
+
+  isCanvasSizeEnabled(id: string): boolean {
+    return this.enabledCanvasIds().includes(id);
+  }
+
+  setCanvasSizeEnabled(id: string, enabled: boolean): boolean {
+    const current = this.enabledCanvasIds();
+    if (enabled) {
+      if (current.includes(id)) return true;
+      const next = [...current, id];
+      this.enabledCanvasIds.set(next);
+      this.write(STORAGE_KEYS.enabledSizes, next);
+      return true;
+    }
+    if (current.length <= 1 && current.includes(id)) {
+      return false;
+    }
+    const next = current.filter((x) => x !== id);
+    this.enabledCanvasIds.set(next);
+    this.write(STORAGE_KEYS.enabledSizes, next);
+    return true;
+  }
+
+  resetEnabledCanvasSizes(): void {
+    const next = [...DEFAULT_ENABLED_CANVAS_IDS];
+    this.enabledCanvasIds.set(next);
+    this.write(STORAGE_KEYS.enabledSizes, next);
+  }
+
+  /** Formats unique output/order ID as 000001-4050 (6-digit order seq - WW HH frame size). */
+  formatOutputId(orderSeq: number, widthCm: number, heightCm: number): string {
+    const seqPart = String(Math.max(1, Math.floor(orderSeq))).padStart(6, '0');
+    const wPart = String(Math.max(0, Math.round(widthCm))).padStart(2, '0');
+    const hPart = String(Math.max(0, Math.round(heightCm))).padStart(2, '0');
+    return `${seqPart}-${wPart}${hPart}`;
+  }
+
+  allocateOrderSeq(): number {
+    const current = this.nextOrderSeq();
+    const next = current + 1;
+    this.nextOrderSeq.set(next);
+    this.write(STORAGE_KEYS.orderSeq, next);
+    return current;
   }
 
   setActiveReferral(ref: string | null): void {
@@ -399,8 +479,9 @@ export class StudioStoreService {
     const taxInr = Math.round(subtotalInr * 0.12); // 12% GST on art canvas kits
     const shippingInr = subtotalInr >= 2200 ? 0 : 99;
     const totalInr = subtotalInr + taxInr + shippingInr;
+    const orderSeq = this.allocateOrderSeq();
+    const orderRef = this.formatOutputId(orderSeq, params.preview.widthCm, params.preview.heightCm);
     const rand = Math.floor(100000 + Math.random() * 899999);
-    const orderRef = `VJ-${rand}`;
 
     const externalOrderId =
       params.paymentMethod === 'shopify'

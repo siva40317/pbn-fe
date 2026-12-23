@@ -14,10 +14,15 @@ import { ToastService } from '../../core/services/toast.service';
     <div class="staff-shell">
       <header class="staff-header">
         <div class="staff-header-inner">
-          <div>
-            <span class="badge badge-sage">Staff Portal · Maker Queue</span>
-            <h1>Reseller Onboarding Requests</h1>
-            <small>Signed in individually as {{ auth.session()?.email }} (audited)</small>
+          <div class="portal-brand-group">
+            <a routerLink="/" class="portal-brand-pill" title="Varnajaalam Studio">
+              <img src="logo-side.png" alt="Varnajaalam" />
+            </a>
+            <div>
+              <span class="badge badge-sage">Staff Portal · Maker Queue</span>
+              <h1>Reseller Onboarding Requests</h1>
+              <small>Signed in individually as {{ auth.session()?.email }} (audited)</small>
+            </div>
           </div>
           <div class="actions">
             <a routerLink="/" class="btn btn-sm">Studio ↗</a>
@@ -117,6 +122,12 @@ import { ToastService } from '../../core/services/toast.service';
     .staff-header-inner {
       max-width: 1020px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
+    .portal-brand-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .portal-brand-pill {
+      display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 10px;
+      background: #FCFBF8; border: 1px solid rgba(255, 255, 255, 0.2); flex-shrink: 0;
+    }
+    .portal-brand-pill img { display: block; height: 32px; width: auto; object-fit: contain; }
     .staff-header .btn-ghost { color: #D8E0DC; }
     .staff-main { max-width: 1020px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 18px; }
     .panel { padding: 20px; display: flex; flex-direction: column; gap: 14px; }

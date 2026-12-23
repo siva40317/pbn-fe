@@ -402,6 +402,44 @@
       <section class="card panel">
         <div class="panel-head">
           <div>
+            <h2>Available frame sizes (Customer Studio)</h2>
+            <p class="sub">
+              <strong>{{ enabledSizeCount() }} of {{ canvasPresets.length }}</strong> frame sizes enabled. Disabled sizes are hidden from Customer Studio immediately.
+            </p>
+          </div>
+          <button type="button" class="btn btn-sm" (click)="resetDefaultFrameSizes()">Reset to A4 / A3 / 20×20</button>
+        </div>
+
+        <div class="size-toggle-grid">
+          @for (preset of canvasPresets; track preset.id) {
+            <label class="size-toggle-card" [class.is-enabled]="store.isCanvasSizeEnabled(preset.id)">
+              <input
+                type="checkbox"
+                [checked]="store.isCanvasSizeEnabled(preset.id)"
+                (change)="toggleCanvasSize(preset)" />
+              <div class="size-toggle-meta">
+                <strong>
+                  @if (preset.label) {
+                    {{ preset.label }} · 
+                  }
+                  {{ preset.widthCm }} × {{ preset.heightCm }} cm
+                </strong>
+                <small>{{ preset.widthCm === preset.heightCm ? 'Square' : 'Portrait / Landscape' }} · Limit {{ preset.pathLimit | number }}</small>
+              </div>
+              <span
+                class="badge"
+                [class.badge-sage]="store.isCanvasSizeEnabled(preset.id)"
+                [class.badge-muted]="!store.isCanvasSizeEnabled(preset.id)">
+                {{ store.isCanvasSizeEnabled(preset.id) ? 'Enabled' : 'Disabled' }}
+              </span>
+            </label>
+          }
+        </div>
+      </section>
+
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
             <h2>Canvas sizes, colours &amp; pricing</h2>
             <p class="sub">Formula: <strong>Final Price = Base Price (₹) + Row Adjustment (₹)</strong>. Changes update Customer Studio immediately.</p>
           </div>

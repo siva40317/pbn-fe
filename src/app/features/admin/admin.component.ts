@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
-import { StudioStoreService } from '../../core/services/studio-store.service';
+import { CANVAS_PRESETS, StudioStoreService } from '../../core/services/studio-store.service';
 import { ToastService } from '../../core/services/toast.service';
 import type {
+  CanvasPreset,
   CheckoutSettings,
   OrderRecord,
   PricingRow,
@@ -30,6 +31,8 @@ export class AdminComponent {
   private readonly toast = inject(ToastService);
 
   readonly activeTab = signal<AdminTab>('previews');
+  readonly canvasPresets = CANVAS_PRESETS;
+  readonly enabledSizeCount = computed(() => this.store.enabledCanvasIds().length);
 
   // Previews modal
   readonly inspectedPreview = signal<SavedPreviewRecord | null>(null);
@@ -288,6 +291,24 @@ export class AdminComponent {
   }
 
   // Pricing matrix actions
+  toggleCanvasSize(preset: CanvasPreset): void {
+    const currentlyEnabled = this.store.isCanvasSizeEnabled(preset.id);
+    const ok = this.store.setCanvasSizeEnabled(preset.id, !currentlyEnabled);
+    if (!ok) {
+      this.toast.show('Keep at least one frame size enabled in Customer Studio.');
+      return;
+    }
+    const title = preset.label
+      ? `${preset.label} (${preset.widthCm}×${preset.heightCm} cm)`
+      : `${preset.widthCm}×${preset.heightCm} cm`;
+    this.toast.show(currentlyEnabled ? `${title} disabled in Customer Studio.` : `${title} enabled in Customer Studio.`);
+  }
+
+  resetDefaultFrameSizes(): void {
+    this.store.resetEnabledCanvasSizes();
+    this.toast.show('Enabled sizes reset to A4, A3, and 20×20 Square.');
+  }
+
   updateRowField(id: string, field: 'widthCm' | 'heightCm' | 'colours' | 'adjustmentInr', val: number): void {
     this.draftRows.update((rows) =>
       rows.map((r) => (r.id === id ? { ...r, [field]: Number(val) } : r))

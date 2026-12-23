@@ -16,8 +16,8 @@ import { environment } from '../../../environments/environment';
         <a routerLink="/" class="back-link">← Back to customer studio</a>
 
         <div class="login-head">
+          <img class="login-logo" src="logo-down.png" [alt]="brandName" />
           <span class="badge badge-sage">Auth-gated lazy routes</span>
-          <h1>{{ brandName }}</h1>
           <p>Sign in with your individual team email or partner seller reference.</p>
         </div>
 
@@ -100,10 +100,17 @@ import { environment } from '../../../environments/environment';
     .login-head {
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
+      align-items: center;
+      text-align: center;
       gap: 8px;
     }
-    .login-head h1 { font-size: 26px; }
+    .login-logo {
+      height: 110px;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      margin-bottom: 2px;
+    }
     .login-head p { font-size: 13.5px; color: var(--ink-muted); }
     .login-form {
       display: flex;

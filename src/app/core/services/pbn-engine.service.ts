@@ -19,10 +19,61 @@ export class PbnEngineService implements OnDestroy {
   private workerBroken = false;
   private latestJobId = 0;
   private activeBlobUrls: string[] = [];
+  private cachedLogo: { img: HTMLImageElement; dataUrl: string; aspect: number; includesWordmark: boolean } | null = null;
+  private logoLoadPromise: Promise<{ img: HTMLImageElement; dataUrl: string; aspect: number; includesWordmark: boolean } | null> | null = null;
   private pending = new Map<
     number,
     { resolve: (v: PbnPreviewOutput) => void; reject: (e: unknown) => void }
   >();
+
+  constructor() {
+    if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+      void this.ensureLogoAsset();
+    }
+  }
+
+  /** Loads and caches the brand logo once for crisp JPEG & offline-safe framed SVG exports. */
+  ensureLogoAsset(): Promise<{ img: HTMLImageElement; dataUrl: string; aspect: number; includesWordmark: boolean } | null> {
+    if (this.cachedLogo) return Promise.resolve(this.cachedLogo);
+    if (this.logoLoadPromise) return this.logoLoadPromise;
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+      return Promise.resolve(null);
+    }
+    const candidates: Array<{ url: string; includesWordmark: boolean }> = [
+      { url: 'logo-side.png', includesWordmark: true },
+      { url: 'varnajaalam_horizontal.svg', includesWordmark: true },
+      { url: 'logo-image.png', includesWordmark: false },
+      { url: 'varnajaalam_emblem.svg', includesWordmark: false }
+    ];
+    this.logoLoadPromise = (async () => {
+      for (const cand of candidates) {
+        try {
+          const img = await this.loadImage(cand.url);
+          const nw = img.naturalWidth || img.width || 300;
+          const nh = img.naturalHeight || img.height || 100;
+          const aspect = nw / Math.max(1, nh);
+          const maxW = 480;
+          const outW = Math.min(nw, maxW);
+          const outH = Math.max(1, Math.round(outW / aspect));
+          const c = document.createElement('canvas');
+          c.width = outW;
+          c.height = outH;
+          const ctx = c.getContext('2d');
+          if (!ctx) continue;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, outW, outH);
+          const dataUrl = c.toDataURL('image/png');
+          this.cachedLogo = { img, dataUrl, aspect, includesWordmark: cand.includesWordmark };
+          return this.cachedLogo;
+        } catch {
+          // Try next logo candidate
+        }
+      }
+      return null;
+    })();
+    return this.logoLoadPromise;
+  }
 
   private ensureWorker(): Worker | null {
     if (this.workerBroken || typeof Worker === 'undefined') {
@@ -454,6 +505,9 @@ export class PbnEngineService implements OnDestroy {
       artHeight: params.artHeight,
       brandName: params.brandName,
       refCode: params.refCode,
+      logoDataUrl: this.cachedLogo?.dataUrl,
+      logoAspectRatio: this.cachedLogo?.aspect,
+      logoIncludesWordmark: this.cachedLogo?.includesWordmark,
       customerName: params.customerName,
       widthCm: params.widthCm,
       heightCm: params.heightCm,
@@ -498,8 +552,8 @@ export class PbnEngineService implements OnDestroy {
   }
 
   /**
-   * Builds a crisp 1,600px-wide branded JPEG output file with double border outline frame,
-   * corner crop marks, geometric 4-dot Varnajaalam logo, and kit metadata.
+   * Builds a crisp branded JPEG output file with double border outline frame,
+   * corner crop marks, geometric 4-dot Varnajaalam logo, brand name, and unique ID.
    * Supports both full Colour preview and Tinted/Classic B&W numbered PBN outline preview.
    */
   async buildBrandedPreviewJpeg(params: {
@@ -507,25 +561,25 @@ export class PbnEngineService implements OnDestroy {
     srcWidth: number;
     srcHeight: number;
     brandName: string;
-    customerName: string;
+    customerName?: string;
     refCode: string;
-    widthCm: number;
-    heightCm: number;
-    colours: number;
-    pathCount: number;
-    priceInr: number;
+    widthCm?: number;
+    heightCm?: number;
+    colours?: number;
+    pathCount?: number;
+    priceInr?: number;
     basePriceInr?: number;
-    tintedCanvas: boolean;
-    outlineTintPercent: number;
-    isColourGuide: boolean;
+    tintedCanvas?: boolean;
+    outlineTintPercent?: number;
+    isColourGuide?: boolean;
     watermark?: boolean;
   }): Promise<string> {
     const blob = new Blob([params.innerSvgString], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     try {
-      const img = await this.loadImage(url);
+      const [img, logo] = await Promise.all([this.loadImage(url), this.ensureLogoAsset()]);
       const pad = 74;
-      const footerH = 152;
+      const footerH = 118;
       const targetW = 1500;
       const innerW = targetW - pad * 2;
       const imgH = Math.round((params.srcHeight / Math.max(1, params.srcWidth)) * innerW);
@@ -557,20 +611,6 @@ export class PbnEngineService implements OnDestroy {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(pad - mat, pad - mat, innerW + mat * 2, imgH + mat * 2);
 
-      // Top crop-header line
-      ctx.fillStyle = '#76827C';
-      ctx.font = '600 15px "Plus Jakarta Sans", Arial, sans-serif';
-      ctx.textAlign = 'left';
-      const headerLabel = params.isColourGuide
-        ? 'COLOUR REFERENCE PREVIEW'
-        : params.tintedCanvas
-        ? `NUMBERED PBN GUIDE · ${params.outlineTintPercent}% LIGHT TINT`
-        : 'CLASSIC B&W NUMBERED PBN GUIDE (−10%)';
-      ctx.fillText(`${headerLabel} · ${params.widthCm} × ${params.heightCm} CM`, pad, pad - 24);
-      ctx.textAlign = 'right';
-      ctx.font = '600 15px ui-monospace, Menlo, monospace';
-      ctx.fillText(params.refCode, targetW - pad, pad - 24);
-
       // Draw crisp vector artwork
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
@@ -600,88 +640,44 @@ export class PbnEngineService implements OnDestroy {
       drawTick(pad + innerW + mat + 3, pad + imgH, pad + innerW + mat + tick, pad + imgH);
       drawTick(pad + innerW, pad + imgH + mat + 3, pad + innerW, pad + imgH + mat + tick);
 
-      // Optional subtle watermark for customer downloads
-      if (params.watermark !== false) {
-        ctx.save();
-        ctx.fillStyle = params.isColourGuide ? 'rgba(255,255,255,0.48)' : 'rgba(27,36,32,0.22)';
-        ctx.font = '700 24px "Plus Jakarta Sans", Arial, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(`PREVIEW · ${params.refCode}`, pad + innerW - 20, pad + imgH - 20);
-        ctx.restore();
-      }
-
       // Footer divider
-      const divY = pad + imgH + 30;
+      const divY = pad + imgH + 24;
       ctx.strokeStyle = '#E2E0D6';
       ctx.lineWidth = 1.5;
       drawTick(pad, divY, pad + innerW, divY);
 
-      // Geometric 4-dot Varnajaalam brand logo mark
-      const lx = pad;
-      const ly = divY + 22;
-      const ls = 62;
-      const lr = 16;
-      ctx.fillStyle = '#1E5643';
-      ctx.beginPath();
-      ctx.moveTo(lx + lr, ly);
-      ctx.arcTo(lx + ls, ly, lx + ls, ly + ls, lr);
-      ctx.arcTo(lx + ls, ly + ls, lx, ly + ls, lr);
-      ctx.arcTo(lx, ly + ls, lx, ly, lr);
-      ctx.arcTo(lx, ly, lx + ls, ly, lr);
-      ctx.closePath();
-      ctx.fill();
+      // Brand logo (left) and unique order-frame ID (right) only
+      const footerBandH = targetH - outer - divY;
+      const midY = divY + Math.round(footerBandH / 2);
+      ctx.textBaseline = 'middle';
+      if (logo) {
+        const maxH = Math.round(footerBandH * (logo.includesWordmark ? 0.78 : 0.68));
+        const maxW = Math.round(innerW * (logo.includesWordmark ? 0.56 : 0.16));
+        let drawH = maxH;
+        let drawW = Math.round(drawH * logo.aspect);
+        if (drawW > maxW) {
+          drawW = maxW;
+          drawH = Math.max(24, Math.round(drawW / logo.aspect));
+        }
+        const ly = divY + Math.round((footerBandH - drawH) / 2);
+        ctx.drawImage(logo.img, pad, ly, drawW, drawH);
+        if (!logo.includesWordmark) {
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#1B2420';
+          ctx.font = '700 34px "Cinzel Decorative", Georgia, serif';
+          ctx.fillText(params.brandName, pad + drawW + 18, midY);
+        }
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#1B2420';
+        ctx.font = '700 34px "Cinzel Decorative", Georgia, serif';
+        ctx.fillText(params.brandName, pad, midY);
+      }
 
-      const drawDot = (cx: number, cy: number, col: string): void => {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(lx + cx, ly + cy, 9, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawDot(21, 21, '#E79B74');
-      drawDot(41, 21, '#F2CC82');
-      drawDot(21, 41, '#8CBCA7');
-      drawDot(41, 41, '#F6F5F0');
-
-      // Brand wordmark & subtitle
-      const tx = lx + ls + 22;
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#1B2420';
-      ctx.font = '600 32px Georgia, serif';
-      ctx.fillText(params.brandName, tx, ly + 30);
-
-      ctx.fillStyle = '#525E58';
-      ctx.font = '500 18px "Plus Jakarta Sans", Arial, sans-serif';
-      const who = params.customerName.trim() ? `Prepared for ${params.customerName.trim()}  ·  ` : '';
-      const canvasType = params.tintedCanvas
-        ? `Tinted canvas (${params.outlineTintPercent}% wash)`
-        : 'Classic B&W canvas (−10% off)';
-      ctx.fillText(`${who}${canvasType}  ·  ${params.colours} colours`, tx, ly + 58);
-
-      // Right-aligned price & path count
       ctx.textAlign = 'right';
       ctx.fillStyle = '#1E5643';
-      ctx.font = '700 32px "Plus Jakarta Sans", Arial, sans-serif';
-      ctx.fillText(`₹${params.priceInr.toLocaleString('en-IN')}`, targetW - pad, ly + 30);
-      ctx.fillStyle = '#76827C';
-      ctx.font = '500 17px "Plus Jakarta Sans", Arial, sans-serif';
-      const savingsNote =
-        !params.tintedCanvas && params.basePriceInr && params.basePriceInr > params.priceInr
-          ? `Was ₹${params.basePriceInr.toLocaleString('en-IN')} · `
-          : '';
-      ctx.fillText(
-        `${savingsNote}${params.widthCm} × ${params.heightCm} cm · ${params.pathCount.toLocaleString('en-IN')} paths`,
-        targetW - pad,
-        ly + 58
-      );
-
-      // Bottom disclaimer inside outer border
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#76827C';
-      ctx.font = '400 13px "Plus Jakarta Sans", Arial, sans-serif';
-      const footNote = params.tintedCanvas
-        ? 'Note: Faint canvas guide tints are approximate visual cues and may vary slightly from dried acrylic paint shades — always match pots by number. Paint formula locked to Admin Studio.'
-        : 'Rolled cotton canvas kit · Classic monochrome challenge edition (10% discount applied) · Production paint formula locked to Admin Studio.';
-      ctx.fillText(footNote, targetW / 2, targetH - outer - 18);
+      ctx.font = '700 28px ui-monospace, Menlo, monospace';
+      ctx.fillText(params.refCode, targetW - pad, midY);
 
       return c.toDataURL('image/jpeg', 0.94);
     } finally {
