@@ -1,6 +1,7 @@
 import { Injectable, OnDestroy } from '@angular/core';
 import {
   buildFramedPrintSvg,
+  computePhysicalSheetLayout,
   extractInnerArtworkFromFramedSvg,
   hasLegacyLogoMarkup,
   processPbnImage,
@@ -74,9 +75,10 @@ export class PbnEngineService implements OnDestroy {
                 if (nw > 0 && nh > 0) {
                   const aspect = nw / nh;
                   let dataUrl = rawDataUrl;
-                  if (isSvgBlob) {
+                  // Keep embedded SVG data URI compact (<= 600px wide PNG) so localStorage never overflows
+                  if (isSvgBlob || nw > 600 || rawDataUrl.length > 90000) {
                     try {
-                      const outW = Math.min(Math.max(nw, 640), 960);
+                      const outW = Math.min(Math.max(nw, isSvgBlob ? 600 : nw), 600);
                       const outH = Math.max(1, Math.round(outW / aspect));
                       const c = document.createElement('canvas');
                       c.width = outW;
@@ -89,7 +91,7 @@ export class PbnEngineService implements OnDestroy {
                         dataUrl = c.toDataURL('image/png');
                       }
                     } catch {
-                      // Keep raw SVG data URI if canvas rasterization is blocked
+                      // Keep original data URI if canvas rasterization is blocked
                     }
                   }
                   this.cachedLogo = { img, dataUrl, aspect, includesWordmark: cand.includesWordmark };
@@ -430,7 +432,8 @@ export class PbnEngineService implements OnDestroy {
   ): Promise<PbnPreviewOutput> {
     const jobId = ++this.latestJobId;
     const maxEdge = this.getMaxEdgeForQuality(settings.quality);
-    const { width, height } = this.getWorkingDimensions(settings.widthCm, settings.heightCm, maxEdge);
+    const layout = computePhysicalSheetLayout(settings.widthCm, settings.heightCm);
+    const { width, height } = this.getWorkingDimensions(layout.innerWidthCm, layout.innerHeightCm, maxEdge);
     const framed = this.renderFramedSource(img, settings, width, height, trimRect);
     const ctx = framed.getContext('2d');
     if (!ctx) {
@@ -450,7 +453,7 @@ export class PbnEngineService implements OnDestroy {
       showColourBorders: settings.showColourBorders,
       outlineTintPercent: settings.outlineTintPercent,
       seed: settings.seed,
-      canvasAreaCm2: settings.widthCm * settings.heightCm,
+      canvasAreaCm2: layout.innerWidthCm * layout.innerHeightCm,
       paletteMode: settings.paletteMode ?? 'dynamic',
       fixedShadePool: settings.fixedShadePool ?? 72
     };
@@ -569,9 +572,7 @@ export class PbnEngineService implements OnDestroy {
       heightCm: params.heightCm,
       colours: params.colours,
       pathCount: params.pathCount,
-      modeLabel,
-      includeTintDisclaimer: !params.isColourGuide && params.tintedCanvas,
-      watermarkText: params.watermarkText
+      modeLabel
     });
   }
 
@@ -581,8 +582,14 @@ export class PbnEngineService implements OnDestroy {
     return this.buildFramedSvg(params);
   }
 
-  /** Upgrades any legacy saved framed SVG (containing the old 4-dot mark or old footer) to the new brand logo. */
-  async rebrandFramedSvg(svgString: string, refCode: string, brandName: string): Promise<string> {
+  /** Upgrades any legacy saved framed SVG to the latest logo & exact physical mm outer sheet layout. */
+  async rebrandFramedSvg(
+    svgString: string,
+    refCode: string,
+    brandName: string,
+    widthCm?: number,
+    heightCm?: number
+  ): Promise<string> {
     if (!hasLegacyLogoMarkup(svgString)) {
       return svgString;
     }
@@ -595,6 +602,8 @@ export class PbnEngineService implements OnDestroy {
         artHeight: extracted.artHeight,
         brandName,
         refCode,
+        widthCm,
+        heightCm,
         logoDataUrl: logo?.dataUrl,
         logoAspectRatio: logo?.aspect,
         logoIncludesWordmark: logo?.includesWordmark
@@ -604,8 +613,8 @@ export class PbnEngineService implements OnDestroy {
   }
 
   /**
-   * Re-stamps a saved production colour JPEG with the latest Varnajaalam logo & minimalist footer
-   * when downloading legacy previews saved in localStorage before the logo update.
+   * Re-stamps a saved production colour JPEG with the latest Varnajaalam logo & compact physical footer
+   * when downloading legacy previews saved in localStorage before the logo/sizing update.
    */
   async rebrandColourJpeg(
     dataUrl: string,
@@ -630,9 +639,9 @@ export class PbnEngineService implements OnDestroy {
       }
       const expectedImgH = Math.round((heightCm / Math.max(1, widthCm)) * innerW);
       const footerTotal = nh - expectedImgH;
-      // Legacy JPEG footerH=152 (total overhead ~300px) vs minimalist footerH=118 (~266px)
-      const isLegacyFooter = footerTotal >= 283;
-      const imgH = isLegacyFooter ? nh - pad * 2 - 152 : nh - pad * 2 - 118;
+      // Legacy note JPEG overhead=300px, previous minimalist=266px, compact-v2=184px
+      const overhead = footerTotal >= 283 ? 300 : footerTotal >= 225 ? 266 : 184;
+      const imgH = nh - overhead;
       if (imgH < 80) {
         return dataUrl;
       }
@@ -656,7 +665,9 @@ export class PbnEngineService implements OnDestroy {
         srcWidth: innerW,
         srcHeight: imgH,
         brandName,
-        refCode
+        refCode,
+        widthCm,
+        heightCm
       });
     } catch {
       return dataUrl;
@@ -722,12 +733,37 @@ export class PbnEngineService implements OnDestroy {
     const url = URL.createObjectURL(blob);
     try {
       const [img, logo] = await Promise.all([this.loadImage(url), this.ensureLogoAsset()]);
-      const pad = 74;
-      const footerH = 118;
       const targetW = 1500;
-      const innerW = targetW - pad * 2;
-      const imgH = Math.round((params.srcHeight / Math.max(1, params.srcWidth)) * innerW);
-      const targetH = imgH + pad * 2 + footerH;
+      const layout =
+        params.widthCm && params.heightCm
+          ? computePhysicalSheetLayout(params.widthCm, params.heightCm)
+          : null;
+      let padL: number;
+      let padR: number;
+      let padT: number;
+      let bottomH: number;
+      let innerW: number;
+      let imgH: number;
+      let targetH: number;
+
+      if (layout) {
+        const pxPerMm = targetW / layout.outerWidthMm;
+        padL = Math.round(layout.leftMm * pxPerMm);
+        padR = Math.round(layout.rightMm * pxPerMm);
+        padT = Math.round(layout.topMm * pxPerMm);
+        bottomH = Math.round(layout.bottomMm * pxPerMm);
+        innerW = targetW - padL - padR;
+        imgH = Math.round(layout.innerHeightMm * pxPerMm);
+        targetH = padT + imgH + bottomH;
+      } else {
+        padL = 74;
+        padR = 74;
+        padT = 74;
+        bottomH = 110;
+        innerW = targetW - padL - padR;
+        imgH = Math.round((params.srcHeight / Math.max(1, params.srcWidth)) * innerW);
+        targetH = imgH + padT + bottomH;
+      }
 
       const c = document.createElement('canvas');
       c.width = targetW;
@@ -740,7 +776,8 @@ export class PbnEngineService implements OnDestroy {
       ctx.fillRect(0, 0, targetW, targetH);
 
       // Outer border outline frame
-      const outer = 24;
+      const minPad = Math.min(padL, padR, padT);
+      const outer = Math.max(8, Math.round(minPad * 0.28));
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(outer, outer, targetW - outer * 2, targetH - outer * 2);
       ctx.strokeStyle = '#B7B4A8';
@@ -748,25 +785,28 @@ export class PbnEngineService implements OnDestroy {
       ctx.strokeRect(outer, outer, targetW - outer * 2, targetH - outer * 2);
 
       // Double mat outline around artwork
-      const mat = 10;
+      const mat = Math.max(4, Math.round(minPad * 0.14));
       ctx.fillStyle = '#FCFBF8';
-      ctx.fillRect(pad - mat, pad - mat, innerW + mat * 2, imgH + mat * 2);
+      ctx.fillRect(padL - mat, padT - mat, innerW + mat * 2, imgH + mat * 2);
       ctx.strokeStyle = '#9AA19D';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad - mat, pad - mat, innerW + mat * 2, imgH + mat * 2);
+      ctx.strokeRect(padL - mat, padT - mat, innerW + mat * 2, imgH + mat * 2);
 
       // Draw crisp vector artwork
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, pad, pad, innerW, imgH);
+      ctx.drawImage(img, padL, padT, innerW, imgH);
 
       // Primary crisp black outline border frame on canvas edge
       ctx.strokeStyle = '#1B2420';
       ctx.lineWidth = 3;
-      ctx.strokeRect(pad, pad, innerW, imgH);
+      ctx.strokeRect(padL, padT, innerW, imgH);
 
-      // Four forest-green corner alignment crop ticks
-      const tick = 22;
+      // Four forest-green corner alignment crop ticks (bottom ticks stay above divider)
+      const tick = Math.max(8, Math.round(minPad * 0.34));
+      const divOffset = mat + Math.max(5, Math.round(bottomH * 0.1));
+      const divY = padT + imgH + divOffset;
+      const bottomTick = Math.max(3, Math.min(tick, divOffset - mat - 3));
       ctx.strokeStyle = '#1E5643';
       ctx.lineWidth = 2;
       const drawTick = (x1: number, y1: number, x2: number, y2: number): void => {
@@ -775,53 +815,54 @@ export class PbnEngineService implements OnDestroy {
         ctx.lineTo(x2, y2);
         ctx.stroke();
       };
-      drawTick(pad - mat - tick, pad, pad - mat - 3, pad);
-      drawTick(pad, pad - mat - tick, pad, pad - mat - 3);
-      drawTick(pad + innerW + mat + 3, pad, pad + innerW + mat + tick, pad);
-      drawTick(pad + innerW, pad - mat - tick, pad + innerW, pad - mat - 3);
-      drawTick(pad - mat - tick, pad + imgH, pad - mat - 3, pad + imgH);
-      drawTick(pad, pad + imgH + mat + 3, pad, pad + imgH + mat + tick);
-      drawTick(pad + innerW + mat + 3, pad + imgH, pad + innerW + mat + tick, pad + imgH);
-      drawTick(pad + innerW, pad + imgH + mat + 3, pad + innerW, pad + imgH + mat + tick);
+      drawTick(padL - mat - tick, padT, padL - mat - 3, padT);
+      drawTick(padL, padT - mat - tick, padL, padT - mat - 3);
+      drawTick(padL + innerW + mat + 3, padT, padL + innerW + mat + tick, padT);
+      drawTick(padL + innerW, padT - mat - tick, padL + innerW, padT - mat - 3);
+      drawTick(padL - mat - tick, padT + imgH, padL - mat - 3, padT + imgH);
+      drawTick(padL, padT + imgH + mat + 3, padL, padT + imgH + mat + bottomTick);
+      drawTick(padL + innerW + mat + 3, padT + imgH, padL + innerW + mat + tick, padT + imgH);
+      drawTick(padL + innerW, padT + imgH + mat + 3, padL + innerW, padT + imgH + mat + bottomTick);
 
       // Footer divider
-      const divY = pad + imgH + 24;
       ctx.strokeStyle = '#E2E0D6';
       ctx.lineWidth = 1.5;
-      drawTick(pad, divY, pad + innerW, divY);
+      drawTick(padL, divY, padL + innerW, divY);
 
-      // Brand logo (left) and unique order-frame ID (right) only
-      const footerBandH = targetH - outer - divY;
+      // Compact brand logo (left) and unique order-frame ID (right) only — no note
+      const footerBandH = Math.max(24, targetH - outer - divY);
       const midY = divY + Math.round(footerBandH / 2);
+      const titlePx = Math.max(16, Math.round(footerBandH * 0.38));
+      const idPx = Math.max(14, Math.round(footerBandH * 0.32));
       ctx.textBaseline = 'middle';
       if (logo) {
-        const maxH = Math.round(footerBandH * (logo.includesWordmark ? 0.78 : 0.68));
-        const maxW = Math.round(innerW * (logo.includesWordmark ? 0.56 : 0.16));
+        const maxH = Math.max(16, Math.round(footerBandH * (logo.includesWordmark ? 0.62 : 0.56)));
+        const maxW = Math.round(innerW * (logo.includesWordmark ? 0.34 : 0.11));
         let drawH = maxH;
         let drawW = Math.round(drawH * logo.aspect);
         if (drawW > maxW) {
           drawW = maxW;
-          drawH = Math.max(24, Math.round(drawW / logo.aspect));
+          drawH = Math.max(14, Math.round(drawW / logo.aspect));
         }
         const ly = divY + Math.round((footerBandH - drawH) / 2);
-        ctx.drawImage(logo.img, pad, ly, drawW, drawH);
+        ctx.drawImage(logo.img, padL, ly, drawW, drawH);
         if (!logo.includesWordmark) {
           ctx.textAlign = 'left';
           ctx.fillStyle = '#1B2420';
-          ctx.font = '700 34px "Cinzel Decorative", Georgia, serif';
-          ctx.fillText(params.brandName, pad + drawW + 18, midY);
+          ctx.font = `700 ${titlePx}px "Cinzel Decorative", Georgia, serif`;
+          ctx.fillText(params.brandName, padL + drawW + 12, midY);
         }
       } else {
         ctx.textAlign = 'left';
         ctx.fillStyle = '#1B2420';
-        ctx.font = '700 34px "Cinzel Decorative", Georgia, serif';
-        ctx.fillText(params.brandName, pad, midY);
+        ctx.font = `700 ${titlePx}px "Cinzel Decorative", Georgia, serif`;
+        ctx.fillText(params.brandName, padL, midY);
       }
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#1E5643';
-      ctx.font = '700 28px ui-monospace, Menlo, monospace';
-      ctx.fillText(params.refCode, targetW - pad, midY);
+      ctx.font = `700 ${idPx}px ui-monospace, Menlo, monospace`;
+      ctx.fillText(params.refCode, targetW - padR, midY);
 
       return c.toDataURL('image/jpeg', 0.94);
     } finally {

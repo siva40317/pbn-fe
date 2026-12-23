@@ -21,16 +21,105 @@ const STORAGE_KEYS = {
   checkout: 'vj_checkout_v1',
   referral: 'vj_active_ref_v1',
   resellerCreds: 'vj_reseller_creds_v1',
-  enabledSizes: 'vj_enabled_sizes_v1',
+  enabledSizes: 'vj_enabled_sizes_v3',
   orderSeq: 'vj_order_seq_v1'
 };
 
 export const COLOUR_TIERS: number[] = [8, 12, 18, 24, 30, 36, 42, 48];
 
 export const CANVAS_PRESETS: CanvasPreset[] = [
-  { id: '20x20', label: 'Square', widthCm: 20, heightCm: 20, popular: true, pathLimit: 1800, defaultEnabled: true },
-  { id: '21x30', label: 'A4', widthCm: 21, heightCm: 30, popular: true, pathLimit: 2200, defaultEnabled: true },
-  { id: '30x42', label: 'A3', widthCm: 30, heightCm: 42, popular: true, pathLimit: 2800, defaultEnabled: true },
+  // Primary 70 x 93 cm production defaults (only 1 A4, 1 A3, and 1 Square enabled in Customer Studio)
+  {
+    id: '22x30',
+    label: 'A4',
+    widthCm: 22,
+    heightCm: 30,
+    innerWidthCm: 20,
+    innerHeightCm: 27.5,
+    piecesPerSheet: 9,
+    sheetGrid: '3 × 3',
+    sheetBufferLabel: '4 × 3 cm',
+    sheetUsedPct: 91.2,
+    popular: true,
+    pathLimit: 2200,
+    defaultEnabled: true
+  },
+  {
+    id: '33x45',
+    label: 'A3',
+    widthCm: 33,
+    heightCm: 45,
+    innerWidthCm: 31,
+    innerHeightCm: 42.5,
+    piecesPerSheet: 4,
+    sheetGrid: '2 × 2',
+    sheetBufferLabel: '4 × 3 cm',
+    sheetUsedPct: 91.2,
+    popular: true,
+    pathLimit: 3200,
+    defaultEnabled: true
+  },
+  {
+    id: '22x22',
+    label: 'Square',
+    widthCm: 22,
+    heightCm: 22,
+    innerWidthCm: 19.5,
+    innerHeightCm: 19.5,
+    piecesPerSheet: 12,
+    sheetGrid: '3 × 4',
+    sheetBufferLabel: '4 × 5 cm',
+    sheetUsedPct: 89.2,
+    popular: true,
+    pathLimit: 2000,
+    defaultEnabled: true
+  },
+  // Additional 70 x 93 cm options (disabled by default; enable in Admin Studio anytime)
+  {
+    id: '21x29.7',
+    label: 'A4 (ISO)',
+    widthCm: 21,
+    heightCm: 29.7,
+    innerWidthCm: 19,
+    innerHeightCm: 27.2,
+    piecesPerSheet: 9,
+    sheetGrid: '3 × 3',
+    sheetBufferLabel: '7 × 3.9 cm',
+    sheetUsedPct: 86.2,
+    pathLimit: 2200,
+    defaultEnabled: false
+  },
+  {
+    id: '21x28',
+    label: 'A4 (All-Roll)',
+    widthCm: 21,
+    heightCm: 28,
+    innerWidthCm: 19,
+    innerHeightCm: 25.5,
+    piecesPerSheet: 9,
+    sheetGrid: '3 × 3',
+    sheetBufferLabel: '7 × 9 cm',
+    sheetUsedPct: 81.3,
+    pathLimit: 2100,
+    defaultEnabled: false
+  },
+  {
+    id: '30x42',
+    label: 'A3 (Standard)',
+    widthCm: 30,
+    heightCm: 42,
+    innerWidthCm: 28,
+    innerHeightCm: 39.5,
+    piecesPerSheet: 4,
+    sheetGrid: '2 × 2',
+    sheetBufferLabel: '10 × 9 cm',
+    sheetUsedPct: 77.4,
+    pathLimit: 2800,
+    defaultEnabled: false
+  },
+  // Legacy sizes (disabled by default; configurable in Admin Studio)
+  { id: '20x20', label: 'Square 20', widthCm: 20, heightCm: 20, pathLimit: 1800, defaultEnabled: false },
+  { id: '21x30', label: 'A4 Legacy', widthCm: 21, heightCm: 30, pathLimit: 2200, defaultEnabled: false },
   { id: '32x50', widthCm: 32, heightCm: 50, pathLimit: 2800, defaultEnabled: false },
   { id: '40x40', widthCm: 40, heightCm: 40, pathLimit: 2800, defaultEnabled: false },
   { id: '35x46', widthCm: 35, heightCm: 46, pathLimit: 3000, defaultEnabled: false },
@@ -56,8 +145,13 @@ function buildDefaultPricing(): PricingCatalogue {
   const basePriceInr = 1200;
   const sizeAdj: Record<string, number> = {
     '20x20': -400,
+    '22x22': -350,
+    '21x28': -325,
+    '21x29.7': -300,
     '21x30': -300,
+    '22x30': -275,
     '30x42': 0,
+    '33x45': 100,
     '32x50': 175,
     '40x40': 175,
     '35x46': 225,

@@ -412,7 +412,7 @@
               <strong>{{ enabledSizeCount() }} of {{ canvasPresets.length }}</strong> frame sizes enabled. Disabled sizes are hidden from Customer Studio immediately.
             </p>
           </div>
-          <button type="button" class="btn btn-sm" (click)="resetDefaultFrameSizes()">Reset to A4 / A3 / 20×20</button>
+          <button type="button" class="btn btn-sm" (click)="resetDefaultFrameSizes()">Reset to A4 / A3 / Square</button>
         </div>
 
         <div class="size-toggle-grid">
@@ -429,7 +429,11 @@
                   }
                   {{ preset.widthCm }} × {{ preset.heightCm }} cm
                 </strong>
-                <small>{{ preset.widthCm === preset.heightCm ? 'Square' : 'Portrait / Landscape' }} · Limit {{ preset.pathLimit | number }}</small>
+                @if (preset.innerWidthCm && preset.innerHeightCm) {
+                  <small>Art {{ preset.innerWidthCm }} × {{ preset.innerHeightCm }} cm · {{ preset.piecesPerSheet }} pcs ({{ preset.sheetGrid }}) · {{ preset.sheetUsedPct }}%</small>
+                } @else {
+                  <small>{{ preset.widthCm === preset.heightCm ? 'Square' : 'Portrait / Landscape' }} · Limit {{ preset.pathLimit | number }}</small>
+                }
               </div>
               <span
                 class="badge"

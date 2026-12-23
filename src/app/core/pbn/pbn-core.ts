@@ -1484,6 +1484,61 @@ function escapeXml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+export interface PhysicalSheetLayout {
+  outerWidthCm: number;
+  outerHeightCm: number;
+  innerWidthCm: number;
+  innerHeightCm: number;
+  outerWidthMm: number;
+  outerHeightMm: number;
+  innerWidthMm: number;
+  innerHeightMm: number;
+  leftMm: number;
+  rightMm: number;
+  topMm: number;
+  bottomMm: number;
+}
+
+/**
+ * Computes exact physical sheet & inner-art margins (in mm) for 70 x 93 cm production sheets:
+ *  - Portrait & Landscape: identical 10 mm L/R, 10 mm top, 15 mm compact bottom logo/ID band
+ *  - Squares:              12.5 mm L/R, 10 mm top, 15 mm compact bottom band (keeps inner art truly square)
+ */
+export function computePhysicalSheetLayout(
+  outerWidthCm: number,
+  outerHeightCm: number
+): PhysicalSheetLayout {
+  const owMm = Math.round(Math.max(10, outerWidthCm) * 100) / 10;
+  const ohMm = Math.round(Math.max(10, outerHeightCm) * 100) / 10;
+  let leftMm = 10;
+  let rightMm = 10;
+  const topMm = 10;
+  const bottomMm = 15;
+
+  if (Math.abs(owMm - ohMm) < 0.05) {
+    leftMm = 12.5;
+    rightMm = 12.5;
+  }
+
+  const innerWidthMm = Math.max(40, Math.round((owMm - leftMm - rightMm) * 10) / 10);
+  const innerHeightMm = Math.max(40, Math.round((ohMm - topMm - bottomMm) * 10) / 10);
+
+  return {
+    outerWidthCm: Math.round(owMm) / 10,
+    outerHeightCm: Math.round(ohMm) / 10,
+    innerWidthCm: Math.round(innerWidthMm) / 10,
+    innerHeightCm: Math.round(innerHeightMm) / 10,
+    outerWidthMm: owMm,
+    outerHeightMm: ohMm,
+    innerWidthMm,
+    innerHeightMm,
+    leftMm,
+    rightMm,
+    topMm,
+    bottomMm
+  };
+}
+
 export interface FramedSvgOptions {
   innerSvg: string;
   artWidth: number;
@@ -1506,7 +1561,8 @@ export interface FramedSvgOptions {
 /**
  * Wraps any inner vector PBN SVG with a print-ready double border outline frame,
  * corner alignment/crop ticks, embedded Varnajaalam brand logo, brand name,
- * and unique order-frame ID (e.g. 000001-4050). Shared between browser and Node.js Cloud Functions.
+ * and unique order-frame ID (e.g. 000001-2230). Outputs exact physical mm dimensions
+ * when widthCm/heightCm are supplied so sheets drop 1:1 onto a 70 x 93 cm layout.
  */
 export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
   const {
@@ -1517,88 +1573,123 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
     refCode,
     logoDataUrl,
     logoAspectRatio,
-    logoIncludesWordmark
+    logoIncludesWordmark,
+    widthCm,
+    heightCm
   } = opts;
 
   const base = Math.max(aw, ah);
-  const pad = Math.round(base * 0.055);
-  const footerH = Math.round(base * 0.085);
-  const totalW = aw + pad * 2;
-  const totalH = ah + pad * 2 + footerH;
+  const hasPhysical = Boolean(widthCm && heightCm && widthCm > 0 && heightCm > 0);
+  const layout = hasPhysical ? computePhysicalSheetLayout(widthCm!, heightCm!) : null;
+  const r1 = (n: number): number => Math.round(n * 10) / 10;
+
+  let padL: number;
+  let padR: number;
+  let padT: number;
+  let bottomH: number;
+  let totalW: number;
+  let totalH: number;
+  let widthAttr: string;
+  let heightAttr: string;
+
+  if (layout) {
+    const uPerMmX = aw / layout.innerWidthMm;
+    const uPerMmY = ah / layout.innerHeightMm;
+    padL = r1(layout.leftMm * uPerMmX);
+    padR = r1(layout.rightMm * uPerMmX);
+    padT = r1(layout.topMm * uPerMmY);
+    bottomH = r1(layout.bottomMm * uPerMmY);
+    totalW = r1(padL + aw + padR);
+    totalH = r1(padT + ah + bottomH);
+    widthAttr = `${layout.outerWidthMm}mm`;
+    heightAttr = `${layout.outerHeightMm}mm`;
+  } else {
+    const pad = Math.round(base * 0.055);
+    padL = pad;
+    padR = pad;
+    padT = pad;
+    bottomH = Math.round(base * 0.075);
+    totalW = aw + pad * 2;
+    totalH = ah + pad + bottomH;
+    widthAttr = `${totalW}`;
+    heightAttr = `${totalH}`;
+  }
 
   // Strip outer <svg ...>...</svg> wrapper to nest cleanly inside <g transform>
   const innerBody = innerSvg
     .replace(/^<svg[^>]*>/i, '')
     .replace(/<\/svg>\s*$/i, '');
 
-  const tick = Math.round(pad * 0.42);
-  const outerInset = Math.round(pad * 0.34);
-  const matInset = Math.max(3, Math.round(pad * 0.14));
-  const thinSw = Math.max(0.7, base / 1100).toFixed(2);
-  const frameSw = Math.max(1.2, base / 620).toFixed(2);
+  const minSidePad = Math.min(padL, padR, padT);
+  const tick = r1(Math.max(4, minSidePad * 0.36));
+  const outerInset = r1(Math.max(2, minSidePad * 0.28));
+  const matInset = r1(Math.max(2, minSidePad * 0.14));
+  const thinSw = Math.max(0.6, base / 1150).toFixed(2);
+  const frameSw = Math.max(1.0, base / 640).toFixed(2);
 
-  // Minimalist bottom footer geometry (logo + unique ID only)
-  const divY = pad + ah + Math.round(footerH * 0.16);
-  const footerBandH = Math.max(20, totalH - outerInset - divY);
-  const titleFs = Math.max(11, Math.round(footerH * 0.31));
-  const idFs = Math.max(9.5, Math.round(footerH * 0.23));
-  const midY = divY + Math.round(footerBandH * 0.5);
+  // Compact bottom footer geometry (exact physical bottom band, smaller logo + unique ID only, no note)
+  const divOffset = r1(matInset + Math.max(2.5, bottomH * 0.1));
+  const divY = r1(padT + ah + divOffset);
+  const bottomTick = r1(Math.max(1.5, Math.min(tick, divOffset - matInset - 1.5)));
+  const footerBandH = Math.max(12, r1(totalH - outerInset - divY));
+  const titleFs = r1(Math.max(7.5, footerBandH * 0.38));
+  const idFs = r1(Math.max(6.8, footerBandH * 0.31));
+  const midY = r1(divY + footerBandH * 0.5);
 
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" shape-rendering="geometricPrecision">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-vj-frame="sheet-v4" viewBox="0 0 ${totalW} ${totalH}" width="${widthAttr}" height="${heightAttr}" shape-rendering="geometricPrecision">`,
     `<rect width="${totalW}" height="${totalH}" fill="#F6F5F0"/>`,
 
     // Outer printable cut / border outline frame
-    `<rect x="${outerInset}" y="${outerInset}" width="${totalW - outerInset * 2}" height="${totalH - outerInset * 2}" fill="#FFFFFF" stroke="#B7B4A8" stroke-width="${thinSw}"/>`,
+    `<rect x="${outerInset}" y="${outerInset}" width="${r1(totalW - outerInset * 2)}" height="${r1(totalH - outerInset * 2)}" fill="#FFFFFF" stroke="#B7B4A8" stroke-width="${thinSw}"/>`,
 
     // Subtle double mat outline around the artwork
-    `<rect x="${pad - matInset}" y="${pad - matInset}" width="${aw + matInset * 2}" height="${ah + matInset * 2}" fill="#FCFBF8" stroke="#9AA19D" stroke-width="${thinSw}"/>`,
+    `<rect x="${r1(padL - matInset)}" y="${r1(padT - matInset)}" width="${r1(aw + matInset * 2)}" height="${r1(ah + matInset * 2)}" fill="#FCFBF8" stroke="#9AA19D" stroke-width="${thinSw}"/>`,
 
-    // Nested artwork clipped strictly to canvas boundary
+    // Nested artwork clipped strictly to inner painted canvas boundary
     `<defs><clipPath id="vj-art-clip"><rect x="0" y="0" width="${aw}" height="${ah}"/></clipPath></defs>`,
-    `<g transform="translate(${pad}, ${pad})" clip-path="url(#vj-art-clip)">`,
+    `<g transform="translate(${padL}, ${padT})" clip-path="url(#vj-art-clip)">`,
     innerBody,
     `</g>`,
 
     // Crisp primary canvas outline border frame
-    `<rect x="${pad}" y="${pad}" width="${aw}" height="${ah}" fill="none" stroke="#1B2420" stroke-width="${frameSw}"/>`,
+    `<rect x="${padL}" y="${padT}" width="${aw}" height="${ah}" fill="none" stroke="#1B2420" stroke-width="${frameSw}"/>`,
 
-    // Four corner registration / stretch-guide crop ticks
+    // Four corner registration / cut-guide crop ticks
     `<g stroke="#1E5643" stroke-width="${thinSw}" stroke-linecap="round">`,
-    `<line x1="${pad - matInset - tick}" y1="${pad}" x2="${pad - matInset - 2}" y2="${pad}"/>`,
-    `<line x1="${pad}" y1="${pad - matInset - tick}" x2="${pad}" y2="${pad - matInset - 2}"/>`,
-    `<line x1="${pad + aw + matInset + 2}" y1="${pad}" x2="${pad + aw + matInset + tick}" y2="${pad}"/>`,
-    `<line x1="${pad + aw}" y1="${pad - matInset - tick}" x2="${pad + aw}" y2="${pad - matInset - 2}"/>`,
-    `<line x1="${pad - matInset - tick}" y1="${pad + ah}" x2="${pad - matInset - 2}" y2="${pad + ah}"/>`,
-    `<line x1="${pad}" y1="${pad + ah + matInset + 2}" x2="${pad}" y2="${pad + ah + matInset + tick}"/>`,
-    `<line x1="${pad + aw + matInset + 2}" y1="${pad + ah}" x2="${pad + aw + matInset + tick}" y2="${pad + ah}"/>`,
-    `<line x1="${pad + aw}" y1="${pad + ah + matInset + 2}" x2="${pad + aw}" y2="${pad + ah + matInset + tick}"/>`,
+    `<line x1="${r1(padL - matInset - tick)}" y1="${padT}" x2="${r1(padL - matInset - 1.5)}" y2="${padT}"/>`,
+    `<line x1="${padL}" y1="${r1(padT - matInset - tick)}" x2="${padL}" y2="${r1(padT - matInset - 1.5)}"/>`,
+    `<line x1="${r1(padL + aw + matInset + 1.5)}" y1="${padT}" x2="${r1(padL + aw + matInset + tick)}" y2="${padT}"/>`,
+    `<line x1="${r1(padL + aw)}" y1="${r1(padT - matInset - tick)}" x2="${r1(padL + aw)}" y2="${r1(padT - matInset - 1.5)}"/>`,
+    `<line x1="${r1(padL - matInset - tick)}" y1="${r1(padT + ah)}" x2="${r1(padL - matInset - 1.5)}" y2="${r1(padT + ah)}"/>`,
+    `<line x1="${padL}" y1="${r1(padT + ah + matInset + 1.5)}" x2="${padL}" y2="${r1(padT + ah + matInset + bottomTick)}"/>`,
+    `<line x1="${r1(padL + aw + matInset + 1.5)}" y1="${r1(padT + ah)}" x2="${r1(padL + aw + matInset + tick)}" y2="${r1(padT + ah)}"/>`,
+    `<line x1="${r1(padL + aw)}" y1="${r1(padT + ah + matInset + 1.5)}" x2="${r1(padL + aw)}" y2="${r1(padT + ah + matInset + bottomTick)}"/>`,
     `</g>`
   ];
 
   // Footer divider line
   parts.push(
-    `<line x1="${pad}" y1="${divY}" x2="${pad + aw}" y2="${divY}" stroke="#E2E0D6" stroke-width="${thinSw}"/>`
+    `<line x1="${padL}" y1="${divY}" x2="${r1(padL + aw)}" y2="${divY}" stroke="#E2E0D6" stroke-width="${thinSw}"/>`
   );
 
-  // Varnajaalam brand logo (embedded data URI with xlink:href for Illustrator/CorelDRAW) + unique ID only
+  // Varnajaalam brand logo (compact sizing, embedded data URI) + unique ID only (no disclaimer note)
   if (logoDataUrl) {
-    const availFooterH = Math.max(20, footerBandH - Math.round(footerH * 0.14));
     const aspect = Math.max(0.5, Math.min(8, logoAspectRatio ?? 3.2));
-    const maxW = Math.round(aw * (logoIncludesWordmark ? 0.56 : 0.16));
-    let logoH = Math.min(availFooterH, Math.round(footerH * (logoIncludesWordmark ? 0.72 : 0.58)));
-    let logoW = Math.round(logoH * aspect);
+    const maxW = Math.round(aw * (logoIncludesWordmark ? 0.34 : 0.11));
+    let logoH = Math.max(8, r1(footerBandH * (logoIncludesWordmark ? 0.64 : 0.58)));
+    let logoW = r1(logoH * aspect);
     if (logoW > maxW) {
       logoW = maxW;
-      logoH = Math.max(14, Math.round(logoW / aspect));
+      logoH = Math.max(8, r1(logoW / aspect));
     }
-    const ly = divY + Math.round((footerBandH - logoH) * 0.5);
+    const ly = r1(divY + (footerBandH - logoH) * 0.5);
     const safeHref = escapeXml(logoDataUrl);
     parts.push(
-      `<image x="${pad}" y="${ly}" width="${logoW}" height="${logoH}" href="${safeHref}" xlink:href="${safeHref}" preserveAspectRatio="xMinYMid meet"/>`
+      `<image x="${padL}" y="${ly}" width="${logoW}" height="${logoH}" href="${safeHref}" xlink:href="${safeHref}" preserveAspectRatio="xMinYMid meet"/>`
     );
     if (!logoIncludesWordmark) {
-      const tx = pad + logoW + Math.round(logoH * 0.32);
+      const tx = r1(padL + logoW + logoH * 0.32);
       parts.push(
         `<text x="${tx}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
       );
@@ -1606,26 +1697,29 @@ export function buildFramedPrintSvg(opts: FramedSvgOptions): string {
   } else {
     // Text-only fallback (old 4-dot geometric mark permanently removed)
     parts.push(
-      `<text x="${pad}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
+      `<text x="${padL}" y="${midY}" dominant-baseline="central" fill="#1B2420" font-family="'Cinzel Decorative', Georgia, serif" font-size="${titleFs}" font-weight="700">${escapeXml(brandName)}</text>`
     );
   }
 
   parts.push(
-    `<text x="${pad + aw}" y="${midY}" text-anchor="end" dominant-baseline="central" fill="#1E5643" font-family="ui-monospace, Menlo, monospace" font-size="${idFs}" font-weight="700" letter-spacing="0.6">${escapeXml(refCode)}</text>`
+    `<text x="${r1(padL + aw)}" y="${midY}" text-anchor="end" dominant-baseline="central" fill="#1E5643" font-family="ui-monospace, Menlo, monospace" font-size="${idFs}" font-weight="700" letter-spacing="0.5">${escapeXml(refCode)}</text>`
   );
 
   parts.push(`</svg>`);
   return parts.join('');
 }
 
-/** True if a saved framed SVG still contains the legacy 4-dot mark, old header text, or lacks an embedded logo image. */
+/** True if a saved framed SVG has legacy logo/note markup or predates the exact-mm sheet-v4 layout. */
 export function hasLegacyLogoMarkup(svg: string): boolean {
   return (
     svg.includes('#E79B74') ||
     svg.includes('#F2CC82') ||
     svg.includes('#8CBCA7') ||
     svg.includes('CANVAS PRINT GUIDE') ||
-    !svg.includes('href="data:image/')
+    svg.includes('Note:') ||
+    svg.includes('match pots by number') ||
+    !svg.includes('href="data:image/') ||
+    !svg.includes('data-vj-frame="sheet-v4"')
   );
 }
 
@@ -1647,7 +1741,7 @@ export function extractInnerArtworkFromFramedSvg(
   const bodyStart = startIdx + clipAttr.length;
 
   const frameRe = new RegExp(
-    `</g><rect x="\d+" y="\d+" width="${artWidth}" height="${artHeight}" fill="none" stroke="#1B2420"`,
+    `</g>\\s*<rect\\s+x="\\d+(?:\\.\\d+)?"\\s+y="\\d+(?:\\.\\d+)?"\\s+width="${artWidth}"\\s+height="${artHeight}"\\s+fill="none"\\s+stroke="#1B2420"`,
     'i'
   );
   const tailSlice = framedSvg.slice(bodyStart);

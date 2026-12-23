@@ -138,7 +138,9 @@ export class AdminComponent {
     const content = await this.engine.rebrandFramedSvg(
       rawContent,
       preview.refCode,
-      environment.brandName
+      environment.brandName,
+      preview.widthCm,
+      preview.heightCm
     );
     const tag = usePlain
       ? 'classic-bw'
@@ -322,7 +324,7 @@ export class AdminComponent {
 
   resetDefaultFrameSizes(): void {
     this.store.resetEnabledCanvasSizes();
-    this.toast.show('Enabled sizes reset to A4, A3, and 20×20 Square.');
+    this.toast.show('Enabled sizes reset to A4 (22×30), A3 (33×45), and Square (22×22).');
   }
 
   updateRowField(id: string, field: 'widthCm' | 'heightCm' | 'colours' | 'adjustmentInr', val: number): void {

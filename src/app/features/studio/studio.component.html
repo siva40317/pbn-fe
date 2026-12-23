@@ -202,7 +202,7 @@
                 (ngModelChange)="onCanvasSelectChange($event)">
                 @for (preset of visiblePresets(); track preset.id) {
                   <option [value]="preset.key">
-                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm ({{ preset.dispInnerW }}×{{ preset.dispInnerH }} art)
                   </option>
                 }
               </select>
@@ -547,20 +547,70 @@
         </div>
       </div>
 
-      <!-- BIG Gallery Canvas Stage -->
+      <!-- BIG Gallery Canvas Stage (exact physical print sheet border + logo + ID) -->
       <div #stageWrap class="stage-wrap">
+        @let sf = sheetVisualizer();
         <div
-          #compareStage
-          class="canvas-stage"
-          [class.pannable]="viewMode() === 'original'"
+          class="canvas-sheet"
           [style.width.px]="stageWidth()"
           [style.height.px]="stageHeight()"
-          [style.aspect-ratio]="canvasAspectRatio()"
-          (wheel)="onStageWheel($event)"
-          (pointerdown)="onStagePointerDown($event)"
-          (pointermove)="onStagePointerMove($event)"
-          (pointerup)="onStagePointerUp()"
-          (pointercancel)="onStagePointerUp()">
+          [style.aspect-ratio]="canvasAspectRatio()">
+
+          <!-- Print-accurate outer border, double mat, corner crop ticks & footer divider -->
+          <svg
+            class="sheet-frame-svg"
+            [attr.viewBox]="sf.viewBox"
+            preserveAspectRatio="none"
+            aria-hidden="true">
+            <rect
+              [attr.x]="sf.outerInset"
+              [attr.y]="sf.outerInset"
+              [attr.width]="sf.outerW"
+              [attr.height]="sf.outerH"
+              fill="#FFFFFF"
+              stroke="#B7B4A8"
+              [attr.stroke-width]="sf.thinSw" />
+            <rect
+              [attr.x]="sf.matX"
+              [attr.y]="sf.matY"
+              [attr.width]="sf.matW"
+              [attr.height]="sf.matH"
+              fill="#FCFBF8"
+              stroke="#9AA19D"
+              [attr.stroke-width]="sf.thinSw" />
+            <g stroke="#1E5643" [attr.stroke-width]="sf.thinSw" stroke-linecap="round">
+              <line [attr.x1]="sf.matX - sf.tick" [attr.y1]="sf.padT" [attr.x2]="sf.matX - 0.5" [attr.y2]="sf.padT" />
+              <line [attr.x1]="sf.padL" [attr.y1]="sf.matY - sf.tick" [attr.x2]="sf.padL" [attr.y2]="sf.matY - 0.5" />
+              <line [attr.x1]="sf.matX + sf.matW + 0.5" [attr.y1]="sf.padT" [attr.x2]="sf.matX + sf.matW + sf.tick" [attr.y2]="sf.padT" />
+              <line [attr.x1]="sf.padL + sf.aw" [attr.y1]="sf.matY - sf.tick" [attr.x2]="sf.padL + sf.aw" [attr.y2]="sf.matY - 0.5" />
+              <line [attr.x1]="sf.matX - sf.tick" [attr.y1]="sf.padT + sf.ah" [attr.x2]="sf.matX - 0.5" [attr.y2]="sf.padT + sf.ah" />
+              <line [attr.x1]="sf.padL" [attr.y1]="sf.matY + sf.matH + 0.5" [attr.x2]="sf.padL" [attr.y2]="sf.matY + sf.matH + sf.bottomTick" />
+              <line [attr.x1]="sf.matX + sf.matW + 0.5" [attr.y1]="sf.padT + sf.ah" [attr.x2]="sf.matX + sf.matW + sf.tick" [attr.y2]="sf.padT + sf.ah" />
+              <line [attr.x1]="sf.padL + sf.aw" [attr.y1]="sf.matY + sf.matH + 0.5" [attr.x2]="sf.padL + sf.aw" [attr.y2]="sf.matY + sf.matH + sf.bottomTick" />
+            </g>
+            <line
+              [attr.x1]="sf.padL"
+              [attr.y1]="sf.divY"
+              [attr.x2]="sf.padL + sf.aw"
+              [attr.y2]="sf.divY"
+              stroke="#E2E0D6"
+              [attr.stroke-width]="sf.thinSw" />
+          </svg>
+
+          <!-- Interactive Inner Painted Artwork Box (exact physical border inset) -->
+          <div
+            #compareStage
+            class="canvas-stage"
+            [class.pannable]="viewMode() === 'original'"
+            [style.left.%]="sf.leftPct"
+            [style.right.%]="sf.rightPct"
+            [style.top.%]="sf.topPct"
+            [style.bottom.%]="sf.bottomPct"
+            (wheel)="onStageWheel($event)"
+            (pointerdown)="onStagePointerDown($event)"
+            (pointermove)="onStagePointerMove($event)"
+            (pointerup)="onStagePointerUp()"
+            (pointercancel)="onStagePointerUp()">
 
           @if (viewMode() === 'original' || !preview() || isPeekingOriginal()) {
             <img
@@ -627,6 +677,18 @@
               <span>Tracing smooth vector artwork</span>
             </div>
           }
+          </div>
+
+          <!-- Compact Bottom Footer (logo + unique ID only, matching print export) -->
+          <div
+            class="sheet-footer"
+            [style.left.%]="sf.leftPct"
+            [style.right.%]="sf.rightPct"
+            [style.top.%]="sf.footerTopPct"
+            [style.bottom.%]="sf.footerBottomPct">
+            <img class="sheet-footer-logo" src="logo-side.png" [alt]="brandName" draggable="false" />
+            <span class="sheet-footer-id" [style.font-size.px]="sf.idFontPx">{{ currentRefCode() }}</span>
+          </div>
         </div>
       </div>
 
@@ -989,7 +1051,7 @@
                 (ngModelChange)="onCanvasSelectChange($event)">
                 @for (preset of visiblePresets(); track preset.id) {
                   <option [value]="preset.key">
-                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm{{ preset.popular ? ' · Popular' : '' }}
+                    {{ preset.label ? preset.label + ' · ' : '' }}{{ preset.dispW }} × {{ preset.dispH }} cm ({{ preset.dispInnerW }}×{{ preset.dispInnerH }} art)
                   </option>
                 }
               </select>

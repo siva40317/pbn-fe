@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { FIXED_SHADE_POOLS } from '../../core/pbn/master-palette';
+import { computePhysicalSheetLayout } from '../../core/pbn/pbn-core';
 import { SAMPLE_PHOTOS, SamplePhoto } from '../../core/pbn/sample-images';
 import { AuthService } from '../../core/services/auth.service';
 import { PbnEngineService } from '../../core/services/pbn-engine.service';
@@ -98,7 +99,7 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     paletteMode: 'dynamic',
     fixedShadePool: 72,
     orientation: 'portrait',
-    widthCm: 21,
+    widthCm: 22,
     heightCm: 30,
     difficulty: 'medium',
     quality: 'high',
@@ -175,7 +176,9 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly fixedShadePool = computed<FixedShadePool>(() => this.settings().fixedShadePool ?? 72);
 
   // Filtered canvas presets for current orientation
-  readonly visiblePresets = computed<Array<CanvasPreset & { dispW: number; dispH: number; key: string }>>(() => {
+  readonly visiblePresets = computed<
+    Array<CanvasPreset & { dispW: number; dispH: number; dispInnerW: number; dispInnerH: number; key: string }>
+  >(() => {
     const orient = this.settings().orientation;
     const enabled = this.store.enabledCanvasIds();
     return this.allPresets
@@ -184,7 +187,15 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
       .map((p) => {
         const dispW = orient === 'landscape' ? Math.max(p.widthCm, p.heightCm) : Math.min(p.widthCm, p.heightCm);
         const dispH = orient === 'landscape' ? Math.min(p.widthCm, p.heightCm) : Math.max(p.widthCm, p.heightCm);
-        return { ...p, dispW, dispH, key: `${dispW}x${dispH}` };
+        const layout = computePhysicalSheetLayout(dispW, dispH);
+        return {
+          ...p,
+          dispW,
+          dispH,
+          dispInnerW: layout.innerWidthCm,
+          dispInnerH: layout.innerHeightCm,
+          key: `${dispW}x${dispH}`
+        };
       });
   });
 
@@ -243,19 +254,71 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     return p !== null && p.pathCount > this.pathLimit();
   });
 
-  /** True physical mm conversion normalized to the 500px reference canvas grid. */
-  readonly mmPerRefPx = computed(() => {
+  /** Exact physical outer & inner painted canvas layout for current selection. */
+  readonly activeSheetLayout = computed(() => {
     const s = this.settings();
-    const { width } = this.engine.getWorkingDimensions(s.widthCm, s.heightCm, 500);
-    return (s.widthCm * 10) / Math.max(1, width);
+    return computePhysicalSheetLayout(s.widthCm, s.heightCm);
+  });
+
+  /** True physical mm conversion normalized to the 500px reference inner canvas grid. */
+  readonly mmPerRefPx = computed(() => {
+    const layout = this.activeSheetLayout();
+    const { width } = this.engine.getWorkingDimensions(layout.innerWidthCm, layout.innerHeightCm, 500);
+    return layout.innerWidthMm / Math.max(1, width);
   });
 
   readonly minNumberMm = computed(() => (this.settings().minNumberSizePx * this.mmPerRefPx()).toFixed(1));
   readonly thinLineMm = computed(() => (this.settings().thinLineMergePx * this.mmPerRefPx()).toFixed(1));
 
   readonly canvasAspectRatio = computed(() => {
-    const s = this.settings();
-    return `${s.widthCm} / ${s.heightCm}`;
+    const layout = this.activeSheetLayout();
+    return `${layout.outerWidthMm} / ${layout.outerHeightMm}`;
+  });
+
+  /** Exact proportional border, tick, and compact footer geometry for the live canvas visualizer. */
+  readonly sheetVisualizer = computed(() => {
+    const l = this.activeSheetLayout();
+    const ow = l.outerWidthMm;
+    const oh = l.outerHeightMm;
+    const minSide = Math.min(l.leftMm, l.rightMm, l.topMm);
+    const outerInset = Math.round(minSide * 0.28 * 10) / 10;
+    const matInset = Math.round(minSide * 0.14 * 10) / 10;
+    const tick = Math.round(minSide * 0.36 * 10) / 10;
+    const divOffset = Math.round((matInset + Math.max(1.0, l.bottomMm * 0.1)) * 10) / 10;
+    const divY = Math.round((l.topMm + l.innerHeightMm + divOffset) * 10) / 10;
+    const bottomTick = Math.round(Math.max(0.8, Math.min(tick, divOffset - matInset - 0.6)) * 10) / 10;
+    const sw = this.stageWidth() ?? 420;
+    const footerPx = ((oh - outerInset - divY) / oh) * (this.stageHeight() ?? (sw * oh) / ow);
+
+    return {
+      viewBox: `0 0 ${ow} ${oh}`,
+      ow,
+      oh,
+      padL: l.leftMm,
+      padR: l.rightMm,
+      padT: l.topMm,
+      aw: l.innerWidthMm,
+      ah: l.innerHeightMm,
+      outerInset,
+      outerW: Math.round((ow - outerInset * 2) * 10) / 10,
+      outerH: Math.round((oh - outerInset * 2) * 10) / 10,
+      matX: Math.round((l.leftMm - matInset) * 10) / 10,
+      matY: Math.round((l.topMm - matInset) * 10) / 10,
+      matW: Math.round((l.innerWidthMm + matInset * 2) * 10) / 10,
+      matH: Math.round((l.innerHeightMm + matInset * 2) * 10) / 10,
+      matInset,
+      tick,
+      bottomTick,
+      divY,
+      thinSw: Math.max(0.22, Math.round((Math.max(ow, oh) / 1150) * 100) / 100),
+      leftPct: (l.leftMm / ow) * 100,
+      rightPct: (l.rightMm / ow) * 100,
+      topPct: (l.topMm / oh) * 100,
+      bottomPct: (l.bottomMm / oh) * 100,
+      footerTopPct: (divY / oh) * 100,
+      footerBottomPct: (outerInset / oh) * 100,
+      idFontPx: Math.max(7, Math.min(11, Math.round(footerPx * 0.34)))
+    };
   });
 
   readonly activeStep = computed<1 | 2 | 3>(() => {
@@ -322,8 +385,8 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
     const availW = Math.max(120, wrap.clientWidth - padX);
     const availH = Math.max(120, wrap.clientHeight - padY);
 
-    const s = this.settings();
-    const aspect = s.widthCm / Math.max(1, s.heightCm);
+    const layout = this.activeSheetLayout();
+    const aspect = layout.outerWidthMm / Math.max(1, layout.outerHeightMm);
 
     let w: number;
     let h: number;
@@ -639,7 +702,8 @@ export class StudioComponent implements OnInit, AfterViewInit, OnDestroy {
   private refreshOriginalFrame(): void {
     if (!this.loadedImage) return;
     const s = this.settings();
-    const { width, height } = this.engine.getWorkingDimensions(s.widthCm, s.heightCm, 960);
+    const layout = this.activeSheetLayout();
+    const { width, height } = this.engine.getWorkingDimensions(layout.innerWidthCm, layout.innerHeightCm, 960);
     const canvas = this.engine.renderFramedSource(
       this.loadedImage,
       s,
